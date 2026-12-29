@@ -1,6 +1,7 @@
 const BaseHandler = require('handlers/BaseHandler')
 const { RequestRule, Rule } = require('backend-core')
 const { getRuntimeSettingsService } = require('services')
+const { runtimeSettings } = require('config')
 
 class GetRuntimeSettingsHandler extends BaseHandler {
   static get accessTag() {

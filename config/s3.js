@@ -39,10 +39,10 @@ class S3Config extends BaseConfig {
     this.videoMimeTypes = this.set('VIDEO_MIME_TYPES', this.joi.string().required()).split(',').map(type => type.trim())
     this.videoStreamTypes = this.set('VIDEO_STREAM_TYPES', this.joi.string().required()).split(',').map(type => type.trim())
     
-    // File size limits
-    this.maxFileSize = this.set('MAX_FILE_SIZE', this.joi.number(), 10 * 1024 * 1024) // 10MB default
-    this.maxImageSize = this.set('MAX_IMAGE_SIZE', this.joi.number(), 5 * 1024 * 1024) // 5MB default
-    this.maxVideoSize = this.set('MAX_VIDEO_SIZE', this.joi.number(), 100 * 1024 * 1024) // 100MB default
+    // File size limits (env values are strings; multer requires integers)
+    this.maxFileSize = Number(this.set('MAX_FILE_SIZE', this.joi.number().integer().positive(), 10 * 1024 * 1024)) // 10MB default
+    this.maxImageSize = Number(this.set('MAX_IMAGE_SIZE', this.joi.number().integer().positive(), 5 * 1024 * 1024)) // 5MB default
+    this.maxVideoSize = Number(this.set('MAX_VIDEO_SIZE', this.joi.number().integer().positive(), 100 * 1024 * 1024)) // 100MB default
     
     // Initialize S3 client with proper configuration
     this.s3Client = this.initializeS3Client()

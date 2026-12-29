@@ -5,6 +5,9 @@ const path = require('path')
 
 const TEST_PORT = process.env.TEST_APP_PORT || '4101'
 const TEST_HOST = 'localhost'
+// Defaults match database/seeds/01_users.js
+const TEST_EMAIL = process.env.TEST_EMAIL || 'admin@susano.dev'
+const TEST_PASSWORD = process.env.TEST_PASSWORD || 'Admin@123'
 const BASE_URL = `http://${TEST_HOST}:${TEST_PORT}`
 
 function waitForServerReady(child) {
@@ -74,8 +77,8 @@ describe('Runtime Settings API', function () {
     await waitForServerReady(serverProcess)
 
     const loginResponse = await axios.post(`${BASE_URL}/api/v1/auth/login`, {
-      email: 'admin@susano.dev',
-      password: 'NewSecurePass123!8',
+      email: TEST_EMAIL,
+      password: TEST_PASSWORD,
       fingerprint: 'runtime-settings-integration'
     })
 

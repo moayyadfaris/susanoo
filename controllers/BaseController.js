@@ -441,6 +441,7 @@ class BaseController {
       message: response.message || 'Request processed successfully',
       data: response.data ?? (response.allowNullData ? null : undefined),
       meta: {
+        ...response.meta,
         requestId: ctx.requestId,
         timestamp: new Date().toISOString(),
         executionTime: `${executionTime}ms`

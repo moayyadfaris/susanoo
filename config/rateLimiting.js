@@ -8,7 +8,7 @@ class RateLimitingConfig extends BaseConfig {
 
     this.defaultConfig = {
       windowMs: +this.set('RATE_LIMIT_WINDOWS_MS', this.joi.number().required()),
-      max: this.set('RATE_LIMIT_MAX_TRIES', this.joi.number().required()),
+      max: +this.set('RATE_LIMIT_MAX_TRIES', this.joi.number().required()),
       handler: function (req, res, next) {
         return next(new ErrorWrapper({ ...errorCodes.TOO_MANY_REQUESTS }))
       }

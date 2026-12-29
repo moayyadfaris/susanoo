@@ -35,7 +35,6 @@ class SanitizeMiddleware extends BaseMiddleware {
       
       // SQL Injection Protection
       enableSQLInjectionProtection: true,
-      blockSQLKeywords: true,
       
       // Path Traversal Protection
       enablePathTraversalProtection: true,
@@ -75,12 +74,17 @@ class SanitizeMiddleware extends BaseMiddleware {
 
     // Security patterns for detection
     this.securityPatterns = {
-      // SQL Injection patterns
+      // SQL injection patterns. Queries are parameterised by Knex, so this is a second
+      // layer: match attack syntax only. Bare keywords, quotes and punctuation occur in
+      // ordinary text ("don't", "select", "updated") and must not be rejected.
       sqlInjection: [
-        /('|(\\x27)|(\\x2D\\x2D)|(%27)|(%2D%2D))/i,
-        /(union|select|insert|delete|update|drop|create|alter|exec|execute)/i,
-        /(\*|;|\||`|\\|<|>|\?|\[|\]|\{|\}|%|\$|!|=)/,
-        /(script|javascript|vbscript|onload|onerror|onclick)/i
+        /\bunion\s+(all\s+)?select\b/i,
+        /['"]\s*(or|and)\s+['"]?\w+['"]?\s*(=|<|>|\blike\b)/i,
+        /\b(or|and)\s+(\d+)\s*=\s*\2\b/i,
+        /['"]\s*;?\s*(--|#|\/\*)/,
+        /;\s*(drop|truncate|alter|create)\s+(table|database|schema|user|role)\b/i,
+        /;\s*(delete\s+from|insert\s+into|update\s+\w+\s+set)\b/i,
+        /\b(pg_sleep|xp_cmdshell|sp_executesql)\b/i
       ],
       
       // XSS patterns
@@ -104,14 +108,10 @@ class SanitizeMiddleware extends BaseMiddleware {
         /\.\.%5c/gi
       ],
       
-      // Command injection patterns
+      // Command injection patterns: a shell separator followed by a command, or $(...)
       commandInjection: [
-        /[;&|`$()]/,
-        /(bash|sh|cmd|powershell|exec|eval|system)/i,
-        /\|/,
-        /&&/,
-        /\|\|/,
-        /;/
+        /(;|\|\|?|&&?)\s*(bash|sh|zsh|cmd|powershell|rm|curl|wget|nc|cat|chmod|chown)(\.exe)?\s+[-/~.\w]/i,
+        /\$\([^)]+\)/
       ],
       
       // LDAP injection patterns
@@ -528,15 +528,6 @@ class SanitizeMiddleware extends BaseMiddleware {
       }
     }
 
-    // Additional SQL keyword filtering
-    if (this.config.blockSQLKeywords) {
-      const sqlKeywords = /\b(union|select|insert|delete|update|drop|create|alter|exec|execute|sp_|xp_)\b/gi
-      if (sqlKeywords.test(str)) {
-        detected = true
-        sanitized = sanitized.replace(sqlKeywords, '[FILTERED]')
-      }
-    }
-
     return { detected, sanitized }
   }
 
@@ -553,6 +544,12 @@ class SanitizeMiddleware extends BaseMiddleware {
       if (pattern.test(str)) {
         detected = true
       }
+    }
+
+    // Without a tag opening there is no markup to clean. Running the HTML sanitizers anyway
+    // would escape plain text ("R&D" -> "R&amp;D") and report it as an attack.
+    if (!detected && !/<\s*[a-z/!?]/i.test(str)) {
+      return { detected, sanitized }
     }
 
     // Use XSS library for sanitization

@@ -5,6 +5,9 @@ const path = require('path')
 
 const TEST_PORT = process.env.TEST_APP_PORT || '4101'
 const TEST_HOST = 'localhost'
+// Defaults match database/seeds/01_users.js
+const TEST_EMAIL = process.env.TEST_EMAIL || 'admin@susano.dev'
+const TEST_PASSWORD = process.env.TEST_PASSWORD || 'Admin@123'
 const BASE_URL = `http://${TEST_HOST}:${TEST_PORT}`
 
 function waitForServerReady(child) {
@@ -85,8 +88,8 @@ describe('Auth login API', function () {
 
   it('returns access and refresh tokens for valid credentials', async function () {
     const response = await axios.post(`${BASE_URL}/api/v1/auth/login`, {
-      email: 'admin@susano.dev',
-      password: 'NewSecurePass123!8',
+      email: TEST_EMAIL,
+      password: TEST_PASSWORD,
       fingerprint: '123-123-1212312312323'
     })
 
@@ -100,7 +103,7 @@ describe('Auth login API', function () {
   it('rejects invalid login credentials', async function () {
     try {
       await axios.post(`${BASE_URL}/api/v1/auth/login`, {
-        email: 'admin@susano.dev',
+        email: TEST_EMAIL,
         password: 'WrongPass!23',
         fingerprint: '123-123-1212312312323'
       })

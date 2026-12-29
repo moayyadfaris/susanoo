@@ -185,7 +185,17 @@ const schema = {
     description: 'User ID: valid UUID v4 format'
   }),
 
-  
+  countryId: new Rule({
+    validator: v => {
+      try {
+        joi.assert(v, joi.number().integer().positive().allow(null))
+      } catch (e) {
+        return `Country ID validation failed: ${e.message}`
+      }
+      return true
+    },
+    description: 'Country ID: positive integer or null'
+  }),
 
   parentId: new Rule({
     validator: v => {

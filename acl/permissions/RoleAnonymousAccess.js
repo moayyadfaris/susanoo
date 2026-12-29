@@ -10,8 +10,6 @@ class RoleAnonymousAccess {
       'users:send-reset-password-otp': true,
       'users:check-reset-password-otp': true,
       'users:reset-password': true,
-      'users:list': true,
-      'users:remove': true,
       'users:send-verify-otp': true,
       'users:check-phone-email': true,
       'users:check-availability': true,
