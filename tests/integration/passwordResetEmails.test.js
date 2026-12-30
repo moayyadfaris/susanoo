@@ -6,7 +6,7 @@ const { startProcess, stopProcess } = require('tests/helpers/processes')
 const TEST_PORT = process.env.TEST_APP_PORT || '4104'
 const TEST_EMAIL = process.env.TEST_EMAIL || 'admin@susano.dev'
 const REDIS_URL = `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || 6379}/14`
-const API = `http://localhost:${TEST_PORT}/api/v1`
+const API = `http://127.0.0.1:${TEST_PORT}/api/v1`
 
 describe('Password reset emails', function () {
   this.timeout(60000)
@@ -23,7 +23,7 @@ describe('Password reset emails', function () {
       SMTP_PASSWORD: 'test-password'
     }
     ;[server, consumer] = await Promise.all([
-      startProcess('main.js', { ...env, APP_PORT: TEST_PORT, APP_HOST: 'localhost' }, 'Server started successfully'),
+      startProcess('main.js', { ...env, APP_PORT: TEST_PORT, APP_HOST: '127.0.0.1' }, 'Server started successfully'),
       startProcess('consumers/notifications-consumer.js', env)
     ])
   })

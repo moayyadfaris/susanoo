@@ -4,7 +4,7 @@ const { spawn } = require('child_process')
 const path = require('path')
 
 const TEST_PORT = process.env.TEST_APP_PORT || '4102'
-const TEST_HOST = 'localhost'
+const TEST_HOST = '127.0.0.1'
 const BASE_URL = `http://${TEST_HOST}:${TEST_PORT}`
 
 function waitForServerReady(child) {

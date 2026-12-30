@@ -11,6 +11,7 @@
     "notifications-dev": "NODE_PATH=. NODE_ENV=development node ./consumers/notifications-consumer.js",
     "qr-code-service": "NODE_PATH=. NODE_ENV=development node sockets/QRSocketService.js",
     "testrun": "NODE_PATH=. NODE_ENV=development node ./main.js",
+    "test": "NODE_PATH=. mocha --exit \"tests/**/*.test.js\"",
     "migrate": "NODE_PATH=. knex migrate:latest",
     "rollback": "NODE_PATH=. knex migrate:rollback",
     "seed": "NODE_PATH=. knex seed:run",

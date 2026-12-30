@@ -4,7 +4,7 @@
 
 <h1 align="center">Susanoo API Platform</h1>
 
-[![Build Status](https://travis-ci.com/moayyadfaris/susanoo.svg?token=RPUCvPPCNd1UVpCM1Tyq&branch=master)](https://travis-ci.com/moayyadfaris/susanoo)
+[![Tests](https://github.com/moayyadfaris/susanoo/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/moayyadfaris/susanoo/actions/workflows/tests.yml)
 
 Susanoo is a modular Node.js/Express platform for building enterprise-grade APIs. It follows a **service-first architecture**, uses **Objection.js/Knex.js** for relational data access, and ships with production-ready middleware, authentication flows, and queue-based notifications.
 
@@ -126,6 +126,8 @@ The server listens on `APP_HOST:APP_PORT` (default `localhost:4000`). Health and
   npm run queue:dashboard
   ```
   - Runs on `QUEUE_DASHBOARD_PORT` (default `3030`) at `/queues`.
+  - Requires `QUEUE_DASHBOARD_USER` and `QUEUE_DASHBOARD_PASSWORD` (at least 12 characters); it does not start without them.
+  - The login is sent with every request, so put HTTPS in front of it when it is reachable from another machine. Queued jobs contain one-time codes and password reset links.
   - Pulls queue instances from `handlers/RootProvider.js`.
 
 ### Notifications Consumer
@@ -196,13 +198,15 @@ Security features:
 
 ## Testing
 
-Example login API test (uses supertest):
+Run all tests, or a single file:
 ```bash
-npm run test:api:login
+npm test
+NODE_PATH=. npx mocha --exit tests/integration/authLogin.test.js
 ```
 
 Notes:
-- Tests assume database/Redis availability depending on feature (rate-limiting tests skip without Redis).
+- Integration tests start the real server. They need PostgreSQL (migrated and seeded) and Redis, and they write to the configured database, so use a separate one.
+- GitHub Actions runs all tests on every push and pull request (`.github/workflows/tests.yml`).
 - Temporary users (`@susanoo.test`) are created and cleaned up automatically.
 - Additional test scripts can be added under `tests/`.
 

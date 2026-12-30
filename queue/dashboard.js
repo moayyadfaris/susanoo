@@ -7,9 +7,15 @@ const { ExpressAdapter } = require('@bull-board/express')
 
 const rootProvider = require('../handlers/RootProvider')
 const logger = require('../util/logger')
+const { createDashboardAuth } = require('./dashboardAuth')
 
 async function startDashboard() {
   try {
+    const dashboardAuth = createDashboardAuth({
+      username: process.env.QUEUE_DASHBOARD_USER,
+      password: process.env.QUEUE_DASHBOARD_PASSWORD
+    })
+
     if (typeof rootProvider.init === 'function') {
       await rootProvider.init()
     }
@@ -26,6 +32,7 @@ async function startDashboard() {
     }
 
     const app = express()
+    app.use(dashboardAuth)
     const serverAdapter = new ExpressAdapter()
     serverAdapter.setBasePath('/queues')
 

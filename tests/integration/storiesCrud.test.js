@@ -4,7 +4,7 @@ const { spawn } = require('child_process')
 const path = require('path')
 
 const TEST_PORT = process.env.TEST_APP_PORT || '4103'
-const TEST_HOST = 'localhost'
+const TEST_HOST = '127.0.0.1'
 // Defaults match database/seeds/01_users.js
 const TEST_EMAIL = process.env.TEST_EMAIL || 'admin@susano.dev'
 const TEST_PASSWORD = process.env.TEST_PASSWORD || 'Admin@123'

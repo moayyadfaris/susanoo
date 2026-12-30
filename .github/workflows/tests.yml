@@ -1,0 +1,77 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: susanoo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Everything else comes from .env.example. These are dummy values: no test
+    # contacts a real mail, SMS, storage or Slack service.
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PASSWORD: postgres
+      REDIS_HOST: 127.0.0.1
+      QUEUE_REDIS_HOST: redis://127.0.0.1:6379
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1
+      SMTP_USERNAME: dummy-user
+      SMTP_PASSWORD: dummy-password
+      TWILIO_ACCOUNT_SID: AC000000000000000000000000000000
+      TWILIO_AUTH_TOKEN: "00000000000000000000000000000000"
+      PHONE_FROM: "+10000000000"
+      SLACK_URL: http://127.0.0.1:1/
+      SENTRY_CAPTURE: "false"
+      IP_LOOKUP_BASE_URL: http://127.0.0.1:1
+      IP_LOOKUP_ACCESS_TOKEN: "00000000000000000000000000000000"
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: cp .env.example .env
+      - run: npm run migrate
+      - run: npm run seed
+      - run: npm test
