@@ -232,7 +232,7 @@ async function initializeServices() {
       sessionDAO: SessionDAO, // Pass class, not instance (methods are static)
       redisClient: redisClientLocal,
       logger: logger,
-      emailClient: require('./clients/EmailClient'),
+      emailClient: rootProvider.emailClient,
       smsClient: require('./clients/SMSClient'), 
       slackClient: require('./clients/SlackClient'),
       storyDAO: StoryDAO,

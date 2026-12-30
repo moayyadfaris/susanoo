@@ -1,27 +1,35 @@
 /**
- * https://documentation.mailgun.com/en/latest/api-sending.html#examples
+ * SMTP email client
+ * https://nodemailer.com/smtp
  */
 
 const $ = Symbol('private scope')
 const { assert, AbstractLogger } = require('backend-core')
-const mailgun = require('mailgun-js')
+
+const nodemailer = require('nodemailer')
 const emailRegEx = /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
-// const emailRegEx = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
 
 class EmailClient {
   constructor (options = {}) {
-    assert.string(options.apiKey, { notEmpty: true })
-    assert.string(options.domain, { notEmpty: true })
+    assert.string(options.username, { notEmpty: true })
+    assert.string(options.password, { notEmpty: true })
     assert.string(options.host, { notEmpty: true })
+    assert.integer(options.port, { required: true })
     assert.string(options.from)
     assert.instanceOf(options.logger, AbstractLogger)
 
     this[$] = {
-      client: mailgun({
-        apiKey: options.apiKey,
-        domain: options.domain
+      client: nodemailer.createTransport({
+        host: options.host,
+        port: options.port,
+        // Port 465 is TLS from the start; other ports upgrade with STARTTLS when offered
+        secure: options.port === 465,
+        auth: {
+          user: options.username,
+          pass: options.password
+        }
       }),
-      from: options.from || '<no-reply@susanoo.com>',
+      from: options.from || '<noreply@susanoo.dev>',
       logger: options.logger
     }
 
@@ -33,7 +41,7 @@ class EmailClient {
    * from: 'Title <hello@super.com>'
    * to: 'best_user@mail.com'
    * subject: 'Hello',
-   * text: 'Testing some Mailgun awesomness!'
+   * text: '<p>Hello</p>' (sent as HTML)
    */
   send (letter) {
     assert.object(letter, { required: true })
@@ -49,16 +57,11 @@ class EmailClient {
     const data = {
       from: letter.from || this[$].from,
       to: letter.to,
-      subject: letter.subject || 'Hello',
-      text: letter.text || 'Testing some Mailgun awesomness!'
+      subject: letter.subject,
+      html: letter.text
     }
 
-    return new Promise((resolve, reject) => {
-      this[$].client.messages().send(data, (error, response) => {
-        if (error) return reject(error)
-        return resolve(response)
-      })
-    })
+    return this[$].client.sendMail(data)
   }
 }
 

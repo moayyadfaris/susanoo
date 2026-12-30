@@ -1,4 +1,4 @@
-const EmailClient = require('./EmailSMTPClient')
+const EmailClient = require('./EmailClient')
 const SMSClient = require('./SMSClient')
 const RedisClient = require('./RedisClient')
 const S3Client = require('./S3Client')

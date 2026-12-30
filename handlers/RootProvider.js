@@ -35,14 +35,6 @@ class RootProvider {
       logger
     })
 
-    // Loading Mailgun
-    // this.emailClient = new EmailClient({
-    //   apiKey: config.email.mailgunApiKey,
-    //   domain: config.email.mailgunDomain,
-    //   host: config.email.mailgunHost,
-    //   from: config.email.from
-    // })
-
     // Loading SMTP Client
     this.emailClient = new EmailClient({
       username: config.email.username,

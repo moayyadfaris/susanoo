@@ -10,22 +10,23 @@ const { notificationType } = require('config')
 const logger = require('../util/logger')
 var queue = new Queue('notifications', config.queue.redisUrl)
 
-queue.process(1, function (job, done) {
+// Returning a rejected promise makes Bull mark the job as failed
+queue.process(1, async job => {
   // job.data contains the custom data passed when the job was created
   // job.id contains id of this job.
   switch (job.data.type) {
     case notificationType.resetPasswordSMS:
-      smsClient.send(new ResetPasswordSMS({ to: job.data.to, code: job.data.code, name: job.data.name }))
+      await smsClient.send(new ResetPasswordSMS({ to: job.data.to, code: job.data.code, name: job.data.name }))
       break
     case notificationType.resetPasswordEmail:
-      emailClient.send(new ResetPasswordEmail({ to: job.data.to, code: job.data.code, name: job.data.name, lang: job.data.lang }))
+      await emailClient.send(new ResetPasswordEmail({ to: job.data.to, code: job.data.code, name: job.data.name, lang: job.data.lang }))
       break
     case notificationType.resetPasswordEmailAdmin:
       // slackClient.send(new ResetPasswordSlack({ to: job.data.to, token: job.data.code, name: job.data.name }))
-      emailClient.send(new ResetPasswordEmailAdmin({ to: job.data.to, token: job.data.token, name: job.data.name }))
+      await emailClient.send(new ResetPasswordEmailAdmin({ to: job.data.to, token: job.data.token, name: job.data.name }))
       break
     case notificationType.createUser:
-      emailClient.send(new WelcomeEmail({
+      await emailClient.send(new WelcomeEmail({
         to: job.data.email,
         name: job.data.name,
         code: job.data.code,
@@ -35,12 +36,12 @@ queue.process(1, function (job, done) {
       logger.info('Welcome email, delivered', { to: job.data.email, ctx: 'notifications-consumer' })
       break
     case notificationType.changeEmail:
-      emailClient.send(new ChangeEmailEmail({ to: job.data.to, code: job.data.code }))
+      await emailClient.send(new ChangeEmailEmail({ to: job.data.to, code: job.data.code }))
       break
     case notificationType.changeMobileNumber:
       break
     case notificationType.confirmEmail:
-      emailClient.send({
+      await emailClient.send({
         from: config.email.from,
         to: job.data.to,
         subject: job.data.subject || 'Confirm your email',
@@ -48,8 +49,7 @@ queue.process(1, function (job, done) {
       })
       break
     default:
-      // code block
+      logger.warn('Unknown notification type', { jobId: job.id, type: job.data.type })
   }
-  console.log(' [x] Received %s', job.id)
-  done()
+  logger.info('Notification job processed', { jobId: job.id, type: job.data.type })
 })
