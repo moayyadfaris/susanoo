@@ -27,6 +27,7 @@ class UserService extends BaseService {
     this.userDAO = normalizeDAO(options.userDAO, DefaultUserDAO)
     this.countryDAO = normalizeDAO(options.countryDAO, DefaultCountryDAO)
     this.attachmentDAO = normalizeDAO(options.attachmentDAO, DefaultAttachmentDAO)
+    this.attachmentService = options.attachmentService
     this.notificationClient = options.notificationClient || null
   }
 
@@ -89,92 +90,25 @@ class UserService extends BaseService {
     }, context)
   }
 
-  async uploadProfileImage({ currentUser, file, body = {}, headers = {}, ip, requestId }) {
-    const context = {
-      requestId: requestId || crypto.randomUUID(),
-      ip,
-      userAgent: headers['user-agent'] || headers['User-Agent'],
-      handler: 'UserService.uploadProfileImage'
-    }
-
-    return this.executeOperation('uploadProfileImage', async () => {
-      const startTime = Date.now()
-      const logContext = {
-        userId: currentUser?.id,
-        requestId: context.requestId,
-        ip: context.ip,
-        fileName: file?.originalname,
-        fileSize: file?.size,
-        mimeType: file?.mimetype,
-        s3Key: file?.key
-      }
-
-      this.logger.info('Profile image upload processing initiated', logContext)
-
-      if (!currentUser?.id) {
-        throw new ErrorWrapper({
-          ...errorCodes.AUTHENTICATION,
-          message: 'Authorization required for profile image upload',
-          layer: 'UserService.uploadProfileImage'
-        })
-      }
-
-      if (!file || !file.key || !file.url) {
+  async setProfileImage({ userId, attachmentId }) {
+    return this.executeOperation('setProfileImage', async () => {
+      const [image] = await this.attachmentService.getUsable([attachmentId], { userId })
+      if (!image.mimeType.startsWith('image/')) {
         throw new ErrorWrapper({
           ...errorCodes.VALIDATION,
-          message: 'File upload failed - no file data received',
-          layer: 'UserService.uploadProfileImage'
+          message: 'Profile image must be an image file',
+          layer: 'UserService.setProfileImage'
         })
       }
 
-      const previousImage = await this.handleExistingProfileImage(currentUser.id, logContext)
-      const attachmentData = await this.createAttachmentRecord(currentUser.id, file, logContext)
-      await this.updateUserProfile(currentUser.id, attachmentData.id, logContext)
-
-      if (previousImage && body?.replaceExisting !== false) {
-        await this.cleanupPreviousImage(previousImage, logContext)
+      const { profileImageId: previousId } = await this.userDAO.query().findById(userId).select('profileImageId')
+      await this.userDAO.query().findById(userId).patch({ profileImageId: attachmentId })
+      if (previousId && previousId !== attachmentId) {
+        await this.attachmentService.removeProfileImage(previousId, userId)
       }
 
-      await this.auditImageUpload({
-        userId: currentUser.id,
-        attachmentData,
-        previousImage,
-        file,
-        ip: context.ip,
-        userAgent: context.userAgent,
-        requestId: context.requestId
-      }, logContext)
-
-      const duration = Date.now() - startTime
-      this.logger.info('Profile image upload processing completed', {
-        ...logContext,
-        duration,
-        attachmentId: attachmentData.id,
-        s3Url: file.url
-      })
-
-      return {
-        message: 'Profile image uploaded successfully',
-        data: {
-          id: attachmentData.id,
-          url: file.url,
-          key: file.key,
-          size: file.size,
-          mimetype: file.mimetype,
-          originalName: file.originalname,
-          etag: file.etag,
-          bucket: file.bucket
-        },
-        meta: {
-          uploadedAt: new Date().toISOString(),
-          fileSize: file.size,
-          mimeType: file.mimetype,
-          previousImageReplaced: !!previousImage,
-          s3Location: file.location,
-          version: '2.0.0'
-        }
-      }
-    }, context)
+      return { id: image.id, url: image.fullPath(), mimeType: image.mimeType, size: image.size, originalName: image.originalName }
+    }, { userId, attachmentId })
   }
 
   async updateUser({ userId, payload = {} }) {
@@ -809,21 +743,13 @@ class UserService extends BaseService {
       })
     }
 
+    // A new user has no uploads yet, so this could only refer to someone else's file
     if (body.profileImageId) {
-      const profileImage = await this.attachmentDAO.query()
-        .where('id', body.profileImageId)
-        .first()
-
-      if (!profileImage) {
-        throw new ErrorWrapper({
-          ...errorCodes.VALIDATION,
-          message: 'Invalid profile image reference',
-          layer: 'UserService.validateReferences',
-          meta: {
-            profileImageId: body.profileImageId
-          }
-        })
-      }
+      throw new ErrorWrapper({
+        ...errorCodes.VALIDATION,
+        message: 'A profile image can only be set after signing up',
+        layer: 'UserService.validateReferences'
+      })
     }
 
     return country
@@ -1194,8 +1120,7 @@ class UserService extends BaseService {
         .first()
 
       if (attachment) {
-        const s3Config = config.s3
-        return `${s3Config.baseUrl}${attachment.path}`
+        return attachment.fullPath()
       }
 
       return null
@@ -1353,170 +1278,6 @@ class UserService extends BaseService {
     return false
   }
 
-  async handleExistingProfileImage(userId, logContext) {
-    try {
-      const userData = await this.userDAO.baseGetById(userId, {
-        throwOnNotFound: true
-      })
-
-      if (userData.profileImageId) {
-        const existingImage = await this.attachmentDAO.baseGetById(userData.profileImageId, {
-          throwOnNotFound: false
-        })
-
-        if (existingImage) {
-          this.logger.info('Found existing profile image', {
-            ...logContext,
-            existingImageId: existingImage.id,
-            existingPath: existingImage.path
-          })
-          return existingImage
-        }
-      }
-
-      return null
-    } catch (error) {
-      this.logger.warn('Failed to get existing profile image info', {
-        ...logContext,
-        error: error.message
-      })
-      return null
-    }
-  }
-
-  async createAttachmentRecord(userId, file, logContext) {
-    try {
-      const attachmentData = {
-        userId,
-        path: file.key,
-        mimeType: file.mimetype,
-        size: file.size,
-        originalName: file.originalname,
-        category: 'profile_image'
-      }
-
-      const createdAttachment = await this.attachmentDAO.baseCreate(attachmentData)
-
-      this.logger.info('Attachment record created', {
-        ...logContext,
-        attachmentId: createdAttachment.id,
-        s3Key: file.key,
-        s3Url: file.url
-      })
-
-      return createdAttachment
-    } catch (error) {
-      throw new ErrorWrapper({
-        ...errorCodes.SERVER,
-        message: 'Failed to create attachment record',
-        layer: 'UserService.createAttachmentRecord',
-        meta: {
-          originalError: error.message,
-          userId,
-          s3Key: file.key
-        }
-      })
-    }
-  }
-
-  async updateUserProfile(userId, attachmentId, logContext) {
-    try {
-      await this.userDAO.baseUpdate(userId, {
-        profileImageId: attachmentId,
-        updatedAt: new Date()
-      })
-
-      this.logger.info('User profile updated with new image', {
-        ...logContext,
-        attachmentId
-      })
-    } catch (error) {
-      try {
-        await this.attachmentDAO.baseDelete(attachmentId)
-        this.logger.info('Rolled back attachment creation due to user update failure', {
-          ...logContext,
-          attachmentId
-        })
-      } catch (rollbackError) {
-        this.logger.error('Failed to rollback attachment creation', {
-          ...logContext,
-          rollbackError: rollbackError.message
-        })
-      }
-
-      throw new ErrorWrapper({
-        ...errorCodes.SERVER,
-        message: 'Failed to update user profile with new image',
-        layer: 'UserService.updateUserProfile',
-        meta: {
-          originalError: error.message,
-          userId,
-          attachmentId
-        }
-      })
-    }
-  }
-
-  async cleanupPreviousImage(previousImage, logContext) {
-    try {
-      if (!previousImage || !previousImage.id) {
-        return
-      }
-
-      await this.attachmentDAO.baseDelete(previousImage.id)
-
-      this.logger.info('Previous profile image cleaned up', {
-        ...logContext,
-        previousImageId: previousImage.id,
-        previousPath: previousImage.path
-      })
-    } catch (error) {
-      this.logger.warn('Failed to cleanup previous profile image', {
-        ...logContext,
-        error: error.message,
-        previousImageId: previousImage.id
-      })
-    }
-  }
-
-  async auditImageUpload(details, logContext) {
-    try {
-      const {
-        userId,
-        attachmentData,
-        previousImage,
-        file,
-        ip,
-        userAgent,
-        requestId
-      } = details
-
-      const auditData = {
-        action: 'profile_image_upload_success',
-        userId,
-        attachmentId: attachmentData.id,
-        fileName: file.originalname,
-        fileSize: file.size,
-        mimeType: file.mimetype,
-        s3Key: file.key,
-        s3Url: file.url,
-        previousImageId: previousImage?.id,
-        replacedPrevious: !!previousImage,
-        ip,
-        userAgent,
-        timestamp: new Date(),
-        requestId
-      }
-
-      this.logger.info('Profile image upload audit - success', auditData)
-    } catch (error) {
-      this.logger.error('Failed to audit image upload', {
-        ...logContext,
-        error: error.message
-      })
-    }
-  }
-
   sanitizeLogQuery(query) {
     if (!query) return {}
     const sanitized = { ...query }
@@ -1609,7 +1370,7 @@ class UserService extends BaseService {
     if (user.profileImage) {
       formatted.profileImage = {
         id: user.profileImage.id,
-        url: user.profileImage.path ? `${process.env.S3_BASE_URL}${user.profileImage.path}` : null,
+        url: DefaultAttachmentDAO.urlOf(user.profileImage),
         originalName: user.profileImage.originalName,
         size: user.profileImage.size,
         mimeType: user.profileImage.mimeType
@@ -1719,7 +1480,7 @@ class UserService extends BaseService {
     if (sanitized.profileImage) {
       sanitized.profileImage = {
         id: sanitized.profileImage.id,
-        url: sanitized.profileImage.path ? `${process.env.S3_BASE_URL}${sanitized.profileImage.path}` : null,
+        url: DefaultAttachmentDAO.urlOf(sanitized.profileImage),
         originalName: sanitized.profileImage.originalName,
         size: sanitized.profileImage.size,
         mimeType: sanitized.profileImage.mimeType

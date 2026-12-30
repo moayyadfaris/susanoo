@@ -15,6 +15,7 @@ const BaseService = require('../BaseService')
 const StoryDAO = require('../../database/dao/StoryDAO')
 const UserDAO = require('../../database/dao/UserDAO')
 const TagDAO = require('../../database/dao/TagDAO')
+const AttachmentDAO = require('../../database/dao/AttachmentDAO')
 const StoryModel = require('../../models/StoryModel')
 const { ErrorWrapper } = require('backend-core')
 const { roles } = require('../../config')
@@ -34,7 +35,7 @@ class StoryService extends BaseService {
 
     const storyAttachmentService = options.storyAttachmentService || new StoryAttachmentService({
       storyAttachmentDAO: options.storyAttachmentDAO,
-      attachmentDAO: options.attachmentDAO,
+      attachmentService: options.attachmentService,
       storyDAO: options.storyDAO || StoryDAO,
       logger: this.logger
     })
@@ -776,7 +777,7 @@ class StoryService extends BaseService {
       originalName: attachment.originalName,
       mimeType: attachment.mimeType,
       size: attachment.size,
-      path: attachment.path,
+      url: AttachmentDAO.urlOf(attachment),
       category: attachment.category,
       securityStatus: attachment.securityStatus,
       createdAt: attachment.createdAt,
@@ -834,7 +835,7 @@ class StoryService extends BaseService {
 
     let attachmentsPrepared = []
     if (storyData.attachments && storyData.attachments.length > 0) {
-      attachmentsPrepared = await storyAttachmentService.prepareAttachmentGraph(storyData.attachments)
+      attachmentsPrepared = await storyAttachmentService.prepareAttachmentGraph(storyData.attachments, { userId: currentUser.id })
     }
 
     return { storyData, tagsPrepared, attachmentsPrepared }
@@ -856,7 +857,11 @@ class StoryService extends BaseService {
     if (updateData.attachments !== undefined) {
       const storyAttachmentService = this.getDependency('storyAttachmentService')
       updateData.attachments = updateData.attachments && updateData.attachments.length > 0
-        ? await storyAttachmentService.prepareAttachmentGraph(updateData.attachments, { transaction })
+        ? await storyAttachmentService.prepareAttachmentGraph(updateData.attachments, {
+          userId: currentUser.id,
+          storyId: existingStory.id,
+          transaction
+        })
         : []
     }
 

@@ -21,6 +21,12 @@
 const { BaseDAO } = require('backend-core')
 const s3Config = require('config').s3
 
+// Matches the time for which API responses with links are cached, with a wide margin
+const LINK_EXPIRES_IN = 60 * 60 // seconds
+// Symbols, so that Objection never treats the links as columns
+const url = Symbol('url')
+const downloadUrl = Symbol('downloadUrl')
+
 class AttachmentDAO extends BaseDAO {
   static get tableName() {
     return 'attachments'
@@ -40,29 +46,33 @@ class AttachmentDAO extends BaseDAO {
    * ===============================
    */
 
-  /**
-   * Get full public URL to file
-   * @returns {string} Full URL to the file
-   */
+  /** Files are private; every loaded attachment gets temporary links. Signing needs no request to S3 */
+  async $afterFind(queryContext) {
+    await super.$afterFind(queryContext)
+    if (!this.path) return
+    ;[this[url], this[downloadUrl]] = await Promise.all([
+      s3Config.client.signedUrl(this.path, { expiresIn: LINK_EXPIRES_IN }),
+      s3Config.client.signedUrl(this.path, { expiresIn: LINK_EXPIRES_IN, downloadAs: this.originalName || 'file' })
+    ])
+  }
+
+  /** Temporary link to the file */
   fullPath() {
-    return s3Config.baseUrl + this.path
+    return this[url] || null
   }
 
-  /**
-   * Get secure download URL with authentication
-   * @returns {string} Secure URL with signature
-   */
   secureUrl() {
-    // In production, this would generate a signed URL
-    return this.fullPath() + '?secure=true'
+    return this.fullPath()
   }
 
-  /**
-   * Get direct download URL
-   * @returns {string} Download URL with proper headers
-   */
+  /** Temporary link that makes browsers download the file */
   downloadUrl() {
-    return this.fullPath() + '?download=true'
+    return this[downloadUrl] || null
+  }
+
+  /** The link of an attachment, or of its JSON form */
+  static urlOf(attachment) {
+    return attachment instanceof AttachmentDAO ? attachment.fullPath() : attachment.url || null
   }
 
   /**

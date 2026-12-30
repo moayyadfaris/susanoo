@@ -183,11 +183,11 @@ const schema = {
     validator: v => {
       if (v === null || v === undefined) return true
       try {
-        joi.assert(v, joi.string().valid('pending', 'safe', 'quarantined', 'blocked'))
+        joi.assert(v, joi.string().valid('pending_upload', 'verifying', 'rejected', 'pending', 'safe', 'quarantined', 'blocked'))
       } catch (e) { return e.message }
       return true
     },
-    description: 'string; security scan status; one of: pending, safe, quarantined, blocked; default: pending;'
+    description: 'string; security scan status; one of: pending_upload, verifying, rejected, pending, safe, quarantined, blocked; default: pending;'
   }),
 
   scanResults: new Rule({

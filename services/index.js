@@ -56,7 +56,8 @@ class ServiceRegistry {
     this.serviceInstances.set('auth', authServiceInstances)
 
     // Initialize attachment services
-    const attachmentServiceInstances = attachmentServices.AttachmentServiceFactory.createServices(config.attachments || {})
+    const attachmentServiceInstances = attachmentServices.initializeAttachmentServices(appDependencies)
+    appDependencies = { ...appDependencies, attachmentService: attachmentServiceInstances.attachmentService }
     this.serviceInstances.set('attachments', attachmentServiceInstances)
 
     // Initialize story services
@@ -302,6 +303,12 @@ const storyServiceHelpers = {
   }
 }
 
+const attachmentServiceHelpers = {
+  getAttachmentService() {
+    return serviceRegistry.getServiceDomain('attachments')?.attachmentService
+  }
+}
+
 const categoryServiceHelpers = {
   /**
    * Get category service instance
@@ -365,6 +372,7 @@ module.exports = {
   ...authServiceHelpers,
 
   // Helper functions for quick access to story services
+  ...attachmentServiceHelpers,
   ...storyServiceHelpers,
   ...categoryServiceHelpers,
   ...interestServiceHelpers,

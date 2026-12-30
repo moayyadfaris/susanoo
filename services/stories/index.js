@@ -21,7 +21,7 @@ class StoryServiceManager {
 
     const storyAttachmentService = new StoryAttachmentService({
       storyAttachmentDAO: dependencies.storyAttachmentDAO,
-      attachmentDAO: dependencies.attachmentDAO,
+      attachmentService: dependencies.attachmentService,
       storyDAO: dependencies.storyDAO,
       logger: dependencies.logger
     })

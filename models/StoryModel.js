@@ -279,13 +279,13 @@ const schema = {
   attachments: new Rule({
     validator: v => {
       try {
-        joi.assert(v, joi.array().items(joi.string().uuid()).max(20).unique())
+        joi.assert(v, joi.array().items(joi.number().integer().positive()).max(20).unique())
       } catch (e) { 
         return `Attachments validation failed: ${e.message}` 
       }
       return true
     },
-    description: 'Attachments: array of attachment UUIDs, max 20 items'
+    description: 'Attachments: array of attachment IDs, max 20 items'
   }),
 
   location: new Rule({

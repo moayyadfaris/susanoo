@@ -1,6 +1,5 @@
 const BaseHandler = require('handlers/BaseHandler')
 const UserDAO = require('database/dao/UserDAO')
-const s3Config = require('config').s3
 
 class GetProfileHandler extends BaseHandler {
   static get accessTag () {
@@ -12,7 +11,7 @@ class GetProfileHandler extends BaseHandler {
     const data = await UserDAO.getUserById(currentUser.id, '[profileImage]')
 
     if (data.profileImage) {
-      data['profileImage'] = s3Config.baseUrl + data.profileImage.path
+      data['profileImage'] = data.profileImage.fullPath()
     } else {
       data['profileImage'] = null
     }

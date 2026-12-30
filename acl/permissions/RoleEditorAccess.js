@@ -16,6 +16,7 @@ class RoleEditorAccess extends BaseRoleAccess {
         'web#users:change-password': true,
         'web#users:update': true,
         'web#users:upload-profile-image': true,
+        'web#attachments:create': true,
         'categories:list': true
       }
     )

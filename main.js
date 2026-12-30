@@ -408,6 +408,13 @@ async function initializeServer() {
     
     // Explicitly start the server
     await server.start()
+
+    // Safe to run in several instances at once: each upload is deleted by only one of them
+    setInterval(() => {
+      services.getAttachmentService().removeAbandonedUploads()
+        .then(count => { if (count) logger.info('Removed abandoned uploads', { count }) })
+        .catch(error => logger.warn('Could not remove abandoned uploads', { error: error.message }))
+    }, 60 * 60 * 1000).unref()
     
     logger.info('Server initialized successfully', {
       host: config.app.host,

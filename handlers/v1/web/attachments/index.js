@@ -1,5 +1,7 @@
-const CreateAttachmentHandler = require('./CreateAttachmentHandler')
+const StartUploadHandler = require('./StartUploadHandler')
+const CompleteUploadHandler = require('./CompleteUploadHandler')
 
 module.exports = {
-  CreateAttachmentHandler
+  StartUploadHandler,
+  CompleteUploadHandler
 }

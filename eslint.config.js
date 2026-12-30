@@ -25,6 +25,9 @@ module.exports = [
         clearImmediate: 'readonly',
         URLSearchParams: 'readonly',
         URL: 'readonly',
+        Blob: 'readonly',
+        FormData: 'readonly',
+        Response: 'readonly',
         // Mocha test globals
         describe: 'readonly',
         it: 'readonly',

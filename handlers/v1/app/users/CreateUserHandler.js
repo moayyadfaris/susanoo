@@ -45,7 +45,6 @@ class CreateUserHandler extends BaseHandler {
         mobileNumber: new RequestRule(UserModel.schema.mobileNumber, { required: true }),
         bio: new RequestRule(UserModel.schema.bio, { required: false }),
         preferredLanguage: new RequestRule(UserModel.schema.preferredLanguage, { required: false }),
-        profileImageId: new RequestRule(UserModel.schema.profileImageId, { required: false }),
         acceptTerms: new RequestRule(new Rule({
           validator: v => typeof v === 'boolean',
           description: 'boolean; accept terms and conditions'

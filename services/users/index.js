@@ -5,6 +5,7 @@ function initializeUserServices(dependencies = {}, config = {}) {
     userDAO: dependencies.userDAO,
     countryDAO: dependencies.countryDAO,
     attachmentDAO: dependencies.attachmentDAO,
+    attachmentService: dependencies.attachmentService,
     notificationClient: dependencies.notificationClient,
     logger: dependencies.logger,
     config: config.registration || {}

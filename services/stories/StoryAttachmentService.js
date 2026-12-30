@@ -1,31 +1,29 @@
 const BaseService = require('../BaseService')
 const StoryAttachmentDAO = require('../../database/dao/StoryAttachmentDAO')
-const AttachmentDAO = require('../../database/dao/AttachmentDAO')
 const StoryDAO = require('../../database/dao/StoryDAO')
-const StoryAttachmentModel = require('../../models/StoryAttachmentModel')
 const { ErrorWrapper, errorCodes } = require('backend-core')
 
 class StoryAttachmentService extends BaseService {
   constructor(options = {}) {
     super(options)
     this.registerDependency('storyAttachmentDAO', options.storyAttachmentDAO || StoryAttachmentDAO)
-    this.registerDependency('attachmentDAO', options.attachmentDAO || AttachmentDAO)
+    this.registerDependency('attachmentService', options.attachmentService)
     this.registerDependency('storyDAO', options.storyDAO || StoryDAO)
   }
 
-  async prepareAttachmentGraph(attachmentIds = [], { transaction } = {}) {
+  async prepareAttachmentGraph(attachmentIds = [], { userId, storyId, transaction } = {}) {
     return this.executeOperation('prepareAttachmentGraph', async () => {
       if (!Array.isArray(attachmentIds) || attachmentIds.length === 0) {
         return []
       }
 
-      const normalizedIds = await this.validateAttachmentIds(attachmentIds, { transaction })
+      const normalizedIds = await this.validateAttachmentIds(attachmentIds, { userId, storyId, transaction })
       const storyAttachmentDAO = this.getDependency('storyAttachmentDAO')
       return storyAttachmentDAO.prepareAttachmentInsertion(normalizedIds)
     }, { attachmentIds })
   }
 
-  async validateAttachmentIds(attachmentIds = [], { transaction } = {}) {
+  async validateAttachmentIds(attachmentIds = [], { userId, storyId, transaction } = {}) {
     const normalizedIds = attachmentIds.map(id => Number(id)).filter(id => Number.isInteger(id) && id > 0)
     if (normalizedIds.length !== attachmentIds.length) {
       throw new ErrorWrapper({
@@ -34,14 +32,7 @@ class StoryAttachmentService extends BaseService {
       })
     }
 
-    const attachmentDAO = this.getDependency('attachmentDAO')
-    const existing = await attachmentDAO.query(transaction).whereIn('id', normalizedIds)
-    if (existing.length !== attachmentIds.length) {
-      throw new ErrorWrapper({
-        ...errorCodes.VALIDATION_FAILED,
-        message: 'One or more attachment IDs are invalid'
-      })
-    }
+    await this.getDependency('attachmentService').getUsable(normalizedIds, { userId, storyId, transaction })
     return normalizedIds
   }
 
@@ -73,7 +64,7 @@ class StoryAttachmentService extends BaseService {
 
   async assignStoryAttachment(storyId, attachmentId, context = {}) {
     return this.executeOperation('assignStoryAttachment', async () => {
-      const normalizedIds = await this.validateAttachmentIds([attachmentId])
+      const normalizedIds = await this.validateAttachmentIds([attachmentId], { userId: context.userId, storyId: Number(storyId) })
       const normalizedAttachmentId = normalizedIds[0]
 
       let story = context.story

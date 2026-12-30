@@ -2,66 +2,81 @@ const router = require('express').Router()
 
 const handlers = require('handlers/v1/app/attachments')
 const { BaseController } = require('controllers/BaseController')
-const config = require('config')
-const multer = require('multer')
 
 class AttachmentsController extends BaseController {
   get router () {
     /**
      * @swagger
-     * /attachments:
+     * /attachments/uploads:
      *   post:
      *     security:
      *      - JWT: []
      *     tags:
      *      - Attachments
-     *     summary: Add attachment file
-     *     produces:
-     *       - multipart/form-data
+     *     summary: Start an upload
+     *     description: >
+     *       Returns a form POST that uploads the file directly to storage. Send every entry of
+     *       `upload.fields` to `upload.url` as multipart/form-data, followed by the file as the
+     *       last field, named `file`. Then complete the upload.
      *     consumes:
-     *       - multipart/form-data
+     *       - application/json
+     *     produces:
+     *       - application/json
      *     parameters:
-     *       - in: formData
-     *         name: file
-     *         type: file
-     *         description: The file to upload.
+     *       - name: body
+     *         in: body
+     *         required: true
+     *         schema:
+     *           type: object
+     *           required: [originalName, mimeType, size]
+     *           properties:
+     *             originalName:
+     *               type: string
+     *             mimeType:
+     *               type: string
+     *             size:
+     *               type: integer
+     *               description: Exact size in bytes
+     *             category:
+     *               type: string
+     *               enum: [profile_image, document, image, video, audio, archive, other]
      *     responses:
      *       '200':
-     *         description: attachment add successfully
+     *         description: attachmentId, upload (method, url, fields) and expiresAt
      *       '400':
-     *         description: Bad request
-     *       '409':
-     *         description: duplicate data
+     *         description: File type or size is not allowed
      */
-    
-    // Create multer instance with proper S3 storage configuration
-    const upload = multer({
-      storage: multer.memoryStorage(), // Store in memory for S3 upload
-      limits: {
-        fileSize: config.s3.maxFileSize, // 10MB default
-        files: 1
-      },
-      fileFilter: (req, file, cb) => {
-        // Check MIME type
-        if (!config.s3.mimeTypes.includes(file.mimetype)) {
-          const error = new Error(`File type ${file.mimetype} is not allowed`)
-          error.code = 'INVALID_FILE_TYPE'
-          return cb(error, false)
-        }
+    router.post('/attachments/uploads', this.handlerRunner(handlers.StartUploadHandler))
 
-        // Check file size based on type
-        const maxSize = config.s3.getMaxSizeForType(file.mimetype)
-        if (file.size && file.size > maxSize) {
-          const error = new Error(`File size exceeds maximum allowed for ${file.mimetype}`)
-          error.code = 'FILE_TOO_LARGE'
-          return cb(error, false)
-        }
-
-        cb(null, true)
-      }
-    })
-
-    router.post('/attachments', upload.single('file'), this.handlerRunner(handlers.CreateAttachmentHandler))
+    /**
+     * @swagger
+     * /attachments/uploads/{id}/complete:
+     *   post:
+     *     security:
+     *      - JWT: []
+     *     tags:
+     *      - Attachments
+     *     summary: Complete an upload
+     *     description: Checks the uploaded file. Only completed attachments can be used.
+     *     produces:
+     *       - application/json
+     *     parameters:
+     *       - name: id
+     *         in: path
+     *         required: true
+     *         type: integer
+     *         description: The attachmentId of the started upload
+     *     responses:
+     *       '200':
+     *         description: The attachment, with links that work for one hour
+     *       '404':
+     *         description: Upload not found
+     *       '409':
+     *         description: Not uploaded yet, already completed, or changed while it was checked
+     *       '422':
+     *         description: The file is not what was declared, and was deleted
+     */
+    router.post('/attachments/uploads/:id/complete', this.handlerRunner(handlers.CompleteUploadHandler))
 
     return router
   }
@@ -72,4 +87,3 @@ class AttachmentsController extends BaseController {
 }
 
 module.exports = { AttachmentsController }
-

@@ -30,44 +30,6 @@
   },
   "swagger": "2.0",
   "paths": {
-    "/web/attachments": {
-      "post": {
-        "security": [
-          {
-            "JWT": []
-          }
-        ],
-        "tags": [
-          "Attachments"
-        ],
-        "summary": "Add attachment file",
-        "produces": [
-          "multipart/form-data"
-        ],
-        "consumes": [
-          "multipart/form-data"
-        ],
-        "parameters": [
-          {
-            "in": "formData",
-            "name": "file",
-            "type": "file",
-            "description": "The file to upload."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "attachment add successfully"
-          },
-          "400": {
-            "description": "Bad request"
-          },
-          "409": {
-            "description": "duplicate data"
-          }
-        }
-      }
-    },
     "/web/auth/login": {
       "post": {
         "tags": [
@@ -972,30 +934,38 @@
         "tags": [
           "Users"
         ],
-        "summary": "Upload user profile",
-        "produces": [
-          "multipart/form-data"
-        ],
+        "summary": "Set the profile image",
+        "description": "Uses a completed upload of the current user. The previous profile image is deleted.",
         "consumes": [
-          "multipart/form-data"
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
         ],
         "parameters": [
           {
-            "in": "formData",
-            "name": "file",
-            "type": "file",
-            "description": "The file to upload."
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "attachmentId"
+              ],
+              "properties": {
+                "attachmentId": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "attachment add successfully"
+            "description": "The profile image"
           },
           "400": {
-            "description": "Bad request"
-          },
-          "409": {
-            "description": "duplicate data"
+            "description": "Not a completed image upload of the current user"
           }
         }
       }
@@ -1028,6 +998,113 @@
           },
           "409": {
             "description": "duplicate data"
+          }
+        }
+      }
+    },
+    "/web/attachments/uploads": {
+      "post": {
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "tags": [
+          "Attachments"
+        ],
+        "summary": "Start an upload",
+        "description": "Returns a form POST that uploads the file directly to storage. Send every entry of `upload.fields` to `upload.url` as multipart/form-data, followed by the file as the last field, named `file`. Then complete the upload.\n",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "originalName",
+                "mimeType",
+                "size"
+              ],
+              "properties": {
+                "originalName": {
+                  "type": "string"
+                },
+                "mimeType": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "Exact size in bytes"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "profile_image",
+                    "document",
+                    "image",
+                    "video",
+                    "audio",
+                    "archive",
+                    "other"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "attachmentId, upload (method, url, fields) and expiresAt"
+          },
+          "400": {
+            "description": "File type or size is not allowed"
+          }
+        }
+      }
+    },
+    "/web/attachments/uploads/{id}/complete": {
+      "post": {
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "tags": [
+          "Attachments"
+        ],
+        "summary": "Complete an upload",
+        "description": "Checks the uploaded file. Only completed attachments can be used.",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "integer",
+            "description": "The attachmentId of the started upload"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attachment, with links that work for one hour"
+          },
+          "404": {
+            "description": "Upload not found"
+          },
+          "409": {
+            "description": "Not uploaded yet, already completed, or changed while it was checked"
+          },
+          "422": {
+            "description": "The file is not what was declared, and was deleted"
           }
         }
       }

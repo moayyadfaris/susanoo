@@ -4,7 +4,6 @@ const handlers = require('handlers/v1/app/users')
 const { BaseController } = require('controllers/BaseController')
 const config = require('config')
 const rateLimit = require('express-rate-limit')
-const multer = require('multer')
 
 class UsersController extends BaseController {
   get router () {
@@ -573,51 +572,29 @@ class UsersController extends BaseController {
      *      - JWT: []
      *     tags:
      *      - Users
-     *     summary: Upload user profile
-     *     produces:
-     *       - multipart/form-data
+     *     summary: Set the profile image
+     *     description: Uses a completed upload of the current user. The previous profile image is deleted.
      *     consumes:
-     *       - multipart/form-data
+     *       - application/json
+     *     produces:
+     *       - application/json
      *     parameters:
-     *       - in: formData
-     *         name: file
-     *         type: file
-     *         description: The file to upload.
+     *       - name: body
+     *         in: body
+     *         required: true
+     *         schema:
+     *           type: object
+     *           required: [attachmentId]
+     *           properties:
+     *             attachmentId:
+     *               type: integer
      *     responses:
      *       '200':
-     *         description: attachment add successfully
+     *         description: The profile image
      *       '400':
-     *         description: Bad request
-     *       '409':
-     *         description: duplicate data
+     *         description: Not a completed image upload of the current user
      */
-    router.post('/users/current/profile-image', 
-      multer({
-        storage: multer.memoryStorage(), // Store in memory for processing
-        limits: {
-          fileSize: 5 * 1024 * 1024 // 5MB limit for profile images
-        },
-        fileFilter: function (req, file, cb) {
-          // Profile images must be images
-          if (!file.mimetype.startsWith('image/')) {
-            return cb(new Error('Profile image must be an image file'), false)
-          }
-          
-          // Check against allowed image types
-          const allowedImageTypes = [
-            'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 
-            'image/webp', 'image/bmp'
-          ]
-          
-          if (!allowedImageTypes.includes(file.mimetype)) {
-            return cb(new Error(`Image type ${file.mimetype} is not allowed for profile images`), false)
-          }
-          
-          cb(null, true)
-        }
-      }).single('file'),
-      config.s3.getCustomMulter().single('file'),
-      this.handlerRunner(handlers.UploadProfileImageHandler))
+    router.post('/users/current/profile-image', this.handlerRunner(handlers.UploadProfileImageHandler))
     /**
      * @swagger
      * /users/current/profile-image:

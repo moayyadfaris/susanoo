@@ -1,75 +1,102 @@
-const { S3Client: AWSS3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } = require('@aws-sdk/client-s3')
+const {
+  S3Client: AWSS3Client,
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand
+} = require('@aws-sdk/client-s3')
+const { createPresignedPost } = require('@aws-sdk/s3-presigned-post')
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
-const { assert, AbstractLogger } = require('backend-core')
-const $ = Symbol('private scope')
 
+/**
+ * The storage operations the application needs, on one S3 (compatible) bucket.
+ * Every object is private: clients upload and download with short-lived signed requests.
+ */
 class S3Client {
-  constructor (options) {
-    assert.object(options, { required: true })
-    assert.string(options.access, { notEmpty: true })
-    assert.string(options.secret, { notEmpty: true })
-    assert.string(options.bucket, { notEmpty: true })
-    assert.instanceOf(options.logger, AbstractLogger)
-
-    this[$] = {
-      client: new AWSS3Client({
-        credentials: {
-          accessKeyId: options.access,
-          secretAccessKey: options.secret
-        },
-        region: options.region || 'us-east-1'
-      }),
-      bucket: options.bucket,
-      logger: options.logger
-    }
-
-    this[$].logger.debug(`${this.constructor.name} constructed...`)
+  constructor ({ accessKeyId, secretAccessKey, region, bucket, endpoint }) {
+    this.bucket = bucket
+    this.client = new AWSS3Client({
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+      requestHandler: { requestTimeout: 30000, connectionTimeout: 5000 },
+      maxAttempts: 3,
+      // S3-compatible servers usually do not support bucket names as subdomains
+      ...(endpoint && { endpoint, forcePathStyle: true })
+    })
   }
 
-  async uploadImage (buffer, fileName) {
-    if (!Buffer.isBuffer(buffer)) {
-      throw new Error(`${this.constructor.name}: buffer param is not a Buffer type`)
-    }
-    assert.string(fileName, { notEmpty: true })
+  /**
+   * A form POST with which a client can upload this key, and nothing else: S3 itself
+   * rejects any other key, size or content type.
+   */
+  createUpload ({ key, contentType, size, expiresIn }) {
+    return createPresignedPost(this.client, {
+      Bucket: this.bucket,
+      Key: key,
+      Fields: { 'Content-Type': contentType },
+      Conditions: [
+        ['content-length-range', size, size],
+        ['eq', '$Content-Type', contentType]
+      ],
+      Expires: expiresIn
+    })
+  }
 
+  /** Size and version (ETag) of an object, or null when it does not exist */
+  async stat (key) {
     try {
-      const command = new PutObjectCommand({
-        Bucket: this[$].bucket,
-        Key: fileName,
-        Body: buffer,
-        ContentType: 'image/jpeg'
-      })
-
-      const result = await this[$].client.send(command)
-      const location = `https://${this[$].bucket}.s3.amazonaws.com/${fileName}`
-      
-      this[$].logger.debug(`${this.constructor.name}: Successfully uploaded ${fileName}`)
-      return location
+      const { ContentLength, ETag } = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }))
+      return { size: ContentLength, etag: ETag }
     } catch (error) {
-      this[$].logger.error(`${this.constructor.name}: unable to upload objects`, error)
+      if (error.$metadata?.httpStatusCode === 404) return null
       throw error
     }
   }
 
-  async batchRemove (keysArr) {
-    assert.array(keysArr, { of: [String], notEmpty: true })
+  /** The first bytes of exactly this version of an object */
+  async readStart (key, bytes, etag) {
+    const { Body } = await this.client.send(new GetObjectCommand({
+      Bucket: this.bucket, Key: key, Range: `bytes=0-${bytes - 1}`, IfMatch: etag
+    }))
+    return Buffer.from(await Body.transformToByteArray())
+  }
 
-    try {
-      const command = new DeleteObjectsCommand({
-        Bucket: this[$].bucket,
-        Delete: {
-          Objects: keysArr.map(fileKey => ({ Key: fileKey })),
-          Quiet: false
-        }
+  /** Copies exactly this version of an object, and stores the given content type with it */
+  async copyVersion (from, to, etag, contentType) {
+    await this.client.send(new CopyObjectCommand({
+      Bucket: this.bucket,
+      Key: to,
+      CopySource: `${this.bucket}/${from}`,
+      CopySourceIfMatch: etag,
+      MetadataDirective: 'REPLACE',
+      ContentType: contentType
+    }))
+  }
+
+  /** Succeeds when the object does not exist */
+  async remove (key) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }))
+  }
+
+  /** A temporary link to read an object; with a file name, browsers download it */
+  signedUrl (key, { expiresIn, downloadAs }) {
+    return getSignedUrl(this.client, new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      ...(downloadAs && {
+        ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(downloadAs)}`
       })
+    }), { expiresIn })
+  }
 
-      const result = await this[$].client.send(command)
-      this[$].logger.debug(`${this.constructor.name}: Successfully deleted ${keysArr.length} objects`)
-      return result
-    } catch (error) {
-      this[$].logger.error(`${this.constructor.name}: unable to remove objects`, error)
-      throw error
-    }
+  async checkBucket () {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }))
+  }
+
+  /** Whether an object changed between checking and using it */
+  static isVersionMismatch (error) {
+    return error.$metadata?.httpStatusCode === 412
   }
 }
 
