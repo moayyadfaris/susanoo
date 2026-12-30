@@ -1265,28 +1265,10 @@ class StoryService extends BaseService {
     await storyDAO.baseUpdate(story.id, updateData, { transaction })
   }
 
+  // The database removes the links to tags, attachments and categories together with the
+  // story. The linked records themselves are kept: other stories can use them too.
   async performPermanentDeletion(story, transaction) {
-    const storyDAO = this.getDependency('storyDAO')
-    await this.deleteRelatedRecords(story.id, transaction)
-    await storyDAO.query(transaction).deleteById(story.id)
-  }
-
-  async deleteRelatedRecords(storyId, transaction) {
-    const storyDAO = this.getDependency('storyDAO')
-    try {
-      await storyDAO.relatedQuery('tags', transaction)
-        .for(storyId)
-        .delete()
-
-      await storyDAO.relatedQuery('attachments', transaction)
-        .for(storyId)
-        .delete()
-    } catch (error) {
-      this.logger.warn('Failed to delete some related records', {
-        storyId,
-        error: error.message
-      })
-    }
+    await this.getDependency('storyDAO').query(transaction).deleteById(story.id)
   }
 
   async clearRelatedCaches(userId, type, status) {
