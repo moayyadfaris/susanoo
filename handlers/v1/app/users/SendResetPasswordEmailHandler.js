@@ -1,10 +1,10 @@
 const { RequestRule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const { emailClient } = require('handlers/RootProvider')
+const { notificationClient } = require('handlers/RootProvider')
 const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
 const { makeResetPasswordTokenHelper } = require('helpers').authHelpers
-const ResetPasswordEmail = require('notifications/ResetPasswordEmail')
+const { notificationType } = require('config')
 
 /**
  * 1) get email from body request
@@ -30,7 +30,7 @@ class SendResetPasswordEmailHandler extends BaseHandler {
     const resetPasswordToken = await makeResetPasswordTokenHelper(user)
     await UserDAO.baseUpdate(user.id, { resetPasswordToken })
 
-    await emailClient.send(new ResetPasswordEmail({ to: user.email, resetPasswordToken }))
+    await notificationClient.enqueue({ type: notificationType.resetPasswordEmailAdmin, to: user.email, token: resetPasswordToken, name: user.name })
 
     return this.result({ message: 'Reset password email delivered' })
   }

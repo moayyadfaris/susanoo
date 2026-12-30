@@ -1078,18 +1078,9 @@ class UserService extends BaseService {
         if (verificationData.verifyCode) {
           jobs.push(this.notificationClient.enqueue({
             type: notificationType.createUser,
-            to: user.mobileNumber,
+            to: user.email,
             code: verificationData.verifyCode,
             name: user.name,
-            email: user.email,
-            lang: user.preferredLanguage || 'en'
-          }))
-
-          jobs.push(this.notificationClient.enqueue({
-            type: notificationType.welcomeEmail,
-            to: user.email,
-            name: user.name,
-            verificationCode: verificationData.verifyCode,
             lang: user.preferredLanguage || 'en'
           }))
         }

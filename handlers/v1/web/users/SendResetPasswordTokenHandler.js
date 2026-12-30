@@ -28,12 +28,9 @@ class SendResetPasswordTokenHandler extends BaseHandler {
     let user = await UserDAO.getByEmail(ctx.body.email)
     const resetPasswordToken = await makeResetPasswordTokenHelper(user)
     await UserDAO.baseUpdate(user.id, { resetPasswordToken })
-    notificationClient.enqueue({ type: notificationType.resetPasswordEmailAdmin, to: user.email, token: resetPasswordToken, name: user.name })
-    return this.result({
-      data: {
-        resetPasswordToken: resetPasswordToken
-      }
-    })
+    await notificationClient.enqueue({ type: notificationType.resetPasswordEmailAdmin, to: user.email, token: resetPasswordToken, name: user.name })
+    // Never return the token: only the owner of the mailbox may receive it
+    return this.result({ message: 'Reset password email sent' })
   }
 }
 

@@ -144,7 +144,9 @@ class RedisClient extends EventEmitter {
         port: this.config.port
       })
       
-      this.emit('error', error)
+      // Node throws on an 'error' event without listeners. The client reconnects by itself,
+      // so a lost connection must not stop the process.
+      if (this.listenerCount('error') > 0) this.emit('error', error)
     })
     
     client.on('end', () => {

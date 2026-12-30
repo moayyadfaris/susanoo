@@ -2,8 +2,7 @@ const { assert } = require('backend-core')
 
 const UserModel = require('../models/UserModel')
 const { app } = require('config')
-const fs = require('fs')
-const path = require('path')
+const loadTemplate = require('./loadTemplate')
 
 class ResetPasswordEmail {
   constructor ({ to, code, name, lang } = {}) {
@@ -14,20 +13,12 @@ class ResetPasswordEmail {
     assert.validate(lang, UserModel.schema.preferredLanguage, { required: true })
 
     this.to = to
-
-    // TODO AUTO Detect Language
-    if (lang === 'ar') {
-      this.subject = 'إعادة تعيين كلمة مرور خبّر'
-    } else {
-      this.subject = 'Reset Your Susano Password'
-    }
-    var emailPath = path.join(__dirname, `templates/reset-password-mail-shot-${lang}.email`)
-    var email = fs.readFileSync(emailPath).toString()
-    email = email.replace('{code}', code)
+    this.subject = 'Reset Your Susanoo Password'
+    this.text = loadTemplate('reset-password-mail-shot', lang)
+      .replace('{code}', code)
       .replace('{app.name}', app.name)
       .replace('{user.name}', name)
       .replace('{logo_path}', app.url + '/white_logo.png')
-    this.text = email
   }
 }
 

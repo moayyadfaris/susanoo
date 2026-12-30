@@ -27,7 +27,7 @@ class ChangeEmailHandler extends BaseHandler {
 
     let user = await UserDAO.baseUpdate(currentUser.id, { newEmail })
     const verifyCode = await makeConfirmOTPHelper(user.email)
-    notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
+    await notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
     return this.result({ message: `User requested change email to ${newEmail}!` })
   }
 }

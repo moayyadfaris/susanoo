@@ -11,8 +11,10 @@ class RootProvider {
     })
 
     this.notificationClient = new QueueClient({
-      name: 'notifications',
+      name: config.queue.notificationsName,
       url: config.queue.redisUrl,
+      prefix: config.queue.prefix,
+      defaultJobOptions: config.queue.defaultJobOptions,
       logger
     })
 

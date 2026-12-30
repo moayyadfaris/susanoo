@@ -1,55 +1,88 @@
+const { Worker, UnrecoverableError } = require('bullmq')
+const Redis = require('ioredis')
 const config = require('../config')
-const { emailClient, smsClient } = require('handlers/RootProvider')
+const { emailClient, smsClient, notificationClient, redisClient } = require('handlers/RootProvider')
 const ResetPasswordEmail = require('notifications/ResetPasswordEmail')
 const ResetPasswordSMS = require('notifications/ResetPasswordSMS')
 const WelcomeEmail = require('notifications/WelcomeEmail')
 const ChangeEmailEmail = require('notifications/ChangeEmailEmail')
 const ResetPasswordEmailAdmin = require('notifications/ResetPasswordEmailAdmin')
-const Queue = require('bull')
-const { notificationType } = require('config')
+const { notificationType } = config
 const logger = require('../util/logger')
-var queue = new Queue('notifications', config.queue.redisUrl)
 
-// Returning a rejected promise makes Bull mark the job as failed
-queue.process(1, async job => {
-  // job.data contains the custom data passed when the job was created
-  // job.id contains id of this job.
-  switch (job.data.type) {
+async function sendNotification ({ type, ...data }) {
+  switch (type) {
     case notificationType.resetPasswordSMS:
-      await smsClient.send(new ResetPasswordSMS({ to: job.data.to, code: job.data.code, name: job.data.name }))
-      break
+      return smsClient.send(new ResetPasswordSMS(data))
     case notificationType.resetPasswordEmail:
-      await emailClient.send(new ResetPasswordEmail({ to: job.data.to, code: job.data.code, name: job.data.name, lang: job.data.lang }))
-      break
+      return emailClient.send(new ResetPasswordEmail(data))
     case notificationType.resetPasswordEmailAdmin:
-      // slackClient.send(new ResetPasswordSlack({ to: job.data.to, token: job.data.code, name: job.data.name }))
-      await emailClient.send(new ResetPasswordEmailAdmin({ to: job.data.to, token: job.data.token, name: job.data.name }))
-      break
+      return emailClient.send(new ResetPasswordEmailAdmin(data))
     case notificationType.createUser:
-      await emailClient.send(new WelcomeEmail({
-        to: job.data.email,
-        name: job.data.name,
-        code: job.data.code,
-        lang: job.data.lang,
-        emailConfirmToken: job.data.emailConfirmToken
-      }))
-      logger.info('Welcome email, delivered', { to: job.data.email, ctx: 'notifications-consumer' })
-      break
+      return emailClient.send(new WelcomeEmail(data))
     case notificationType.changeEmail:
-      await emailClient.send(new ChangeEmailEmail({ to: job.data.to, code: job.data.code }))
-      break
+      return emailClient.send(new ChangeEmailEmail(data))
     case notificationType.changeMobileNumber:
-      break
+      logger.warn('Sending mobile number change codes is not implemented')
+      return
     case notificationType.confirmEmail:
-      await emailClient.send({
+      return emailClient.send({
         from: config.email.from,
-        to: job.data.to,
-        subject: job.data.subject || 'Confirm your email',
-        text: job.data.text || `Please confirm your email using this token: ${job.data.emailConfirmToken}`
+        to: data.to,
+        subject: data.subject || 'Confirm your email',
+        text: data.text || `Please confirm your email using this token: ${data.emailConfirmToken}`
       })
-      break
     default:
-      logger.warn('Unknown notification type', { jobId: job.id, type: job.data.type })
+      throw new UnrecoverableError(`Unknown notification type: ${type}`)
   }
-  logger.info('Notification job processed', { jobId: job.id, type: job.data.type })
+}
+
+/**
+ * The mail server permanently refused the message (SMTP 5xx), so a retry cannot succeed
+ */
+function isPermanentRejection (error) {
+  return error.code === 'EENVELOPE' && error.responseCode >= 500
+}
+
+// Workers block on Redis, so BullMQ requires unlimited retries on their connection
+const connection = new Redis(config.queue.redisUrl, { maxRetriesPerRequest: null })
+connection.on('error', error => logger.error('Notifications consumer Redis error', { error: error.message }))
+
+const worker = new Worker(config.queue.notificationsName, async job => {
+  try {
+    await sendNotification(job.data)
+  } catch (error) {
+    if (isPermanentRejection(error)) throw new UnrecoverableError(error.message)
+    throw error
+  }
+}, { connection, prefix: config.queue.prefix })
+
+worker.on('completed', job => {
+  logger.info('Notification job completed', { jobId: job.id, type: job.name })
 })
+worker.on('failed', (job, error) => {
+  logger.error('Notification job failed', {
+    jobId: job?.id,
+    type: job?.name,
+    attempt: job?.attemptsMade,
+    maxAttempts: job?.opts.attempts,
+    error: error.message
+  })
+})
+worker.on('error', error => logger.error('Notifications worker error', { error: error.message }))
+
+// Let the current job finish, so a deploy does not send the same email twice
+let shuttingDown = false
+async function shutdown () {
+  if (shuttingDown) return
+  shuttingDown = true
+  await worker.close()
+  connection.disconnect()
+  await notificationClient.close()
+  await redisClient.shutdown?.()
+  process.exit(0)
+}
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
+
+module.exports = worker

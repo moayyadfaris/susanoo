@@ -41,7 +41,7 @@ class SendVerifyOTPHandler extends BaseHandler {
     }
     await UserDAO.baseUpdate(user.id, updateDate)
     // Enqueue job for notification
-    notificationClient.enqueue({ type: notificationType.createUser, to: ctx.body.mobileNumber, code: verifyCode, name: user.name, email: user.email })
+    await notificationClient.enqueue({ type: notificationType.createUser, to: user.email, code: verifyCode, name: user.name, lang: user.preferredLanguage || 'en' })
 
     return this.result({ message: 'Verify code delivered' })
   }

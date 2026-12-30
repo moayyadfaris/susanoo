@@ -1,10 +1,12 @@
 const net = require('net')
 
 /**
- * Minimal SMTP server for tests. Recipients starting with "reject" are refused.
+ * Minimal SMTP server for tests. Recipients starting with "reject" are always refused;
+ * those starting with "flaky" get a temporary error on the first attempt.
  */
 function startFakeSmtpServer () {
   const messages = []
+  let flakyAttempts = 0
   const server = net.createServer(socket => {
     let buffer = ''
     let inData = false
@@ -27,6 +29,7 @@ function startFakeSmtpServer () {
         } else if (/^EHLO/i.test(text)) reply('250-localhost\r\n250 AUTH PLAIN')
         else if (/^AUTH/i.test(text)) reply('235 ok')
         else if (/^RCPT TO:<reject/i.test(text)) reply('550 no such user')
+        else if (/^RCPT TO:<flaky/i.test(text) && ++flakyAttempts === 1) reply('451 try again later')
         else if (/^DATA/i.test(text)) { inData = true; reply('354 go') }
         else if (/^QUIT/i.test(text)) { reply('221 bye'); socket.end() }
         else reply('250 ok')

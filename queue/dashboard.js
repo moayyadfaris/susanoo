@@ -2,7 +2,7 @@ require('dotenv').config()
 
 const express = require('express')
 const { createBullBoard } = require('@bull-board/api')
-const { BullAdapter } = require('@bull-board/api/bullAdapter')
+const { BullMQAdapter } = require('@bull-board/api/bullMQAdapter')
 const { ExpressAdapter } = require('@bull-board/express')
 
 const rootProvider = require('../handlers/RootProvider')
@@ -17,7 +17,7 @@ async function startDashboard() {
     const queues = []
     const notificationQueue = rootProvider?.notificationClient?.getQueue?.()
     if (notificationQueue) {
-      queues.push(new BullAdapter(notificationQueue))
+      queues.push(new BullMQAdapter(notificationQueue))
     }
 
     if (!queues.length) {

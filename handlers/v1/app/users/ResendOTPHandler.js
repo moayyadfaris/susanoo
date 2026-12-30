@@ -26,9 +26,9 @@ class ResendOTPHandler extends BaseHandler {
     const verifyCode = await makeConfirmOTPHelper(user.email)
 
     if (ctx.body.type === 'EMAIL') {
-      notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
+      await notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
     } else {
-      notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
+      await notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
     }
     return this.result({ message: 'OTP code sent' })
   }

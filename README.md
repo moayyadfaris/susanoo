@@ -11,7 +11,7 @@ Susanoo is a modular Node.js/Express platform for building enterprise-grade APIs
 - **Primary language:** Node.js (ES6+)
 - **Framework:** Express 4
 - **Database:** PostgreSQL + Objection.js ORM
-- **Queues:** Bull (Redis-backed)
+- **Queues:** BullMQ (Redis-backed)
 - **Auth:** JWT (access + refresh tokens), role-based access control
 - **Validation:** Joi (via `backend-core` request rules)
 - **Docs:** Swagger/OpenAPI (auto-generated)
@@ -155,7 +155,8 @@ Each service exposes methods wrapped with `executeOperation()` for consistent lo
 
 ## Queues & Notifications
 
-- Bull queue configured in `queue/index.js` and consumed by `consumers/notifications-consumer.js`.
+- BullMQ queue configured in `config/queue.js` and consumed by `consumers/notifications-consumer.js`.
+- Failed jobs are retried up to 5 times with exponential backoff; messages the mail server permanently refuses are not retried.
 - Notification jobs (`notificationType.*`) trigger email/SMS templates under `notifications/`.
 - Configure SMTP via `.env` (Mailtrap/Ethereal recommended for dev).
 - Bull Board dashboard (optional) provides visibility into job status.

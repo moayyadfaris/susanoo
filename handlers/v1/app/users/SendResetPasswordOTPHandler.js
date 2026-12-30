@@ -5,7 +5,7 @@ const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
 const { makeResetPasswordOTPHelper } = require('helpers/auth')
 const { ErrorWrapper, errorCodes } = require('backend-core')
-const { notificationType } = require('config/notificationType')
+const { notificationType } = require('config')
 /**
  * 1) get email from body request
  * 2) find user in DB by email
@@ -35,10 +35,10 @@ class SendResetPasswordOTPHandler extends BaseHandler {
     await UserDAO.baseUpdate(user.id, { resetPasswordCode })
     if (ctx.body.email_or_mobile_number.includes('@')) {
       // Enqueue email job for notification
-      notificationClient.enqueue({ type: notificationType.resetPasswordEmail, to: user.email, code: resetPasswordCode, name: user.name, lang: user.preferredLanguage })
+      await notificationClient.enqueue({ type: notificationType.resetPasswordEmail, to: user.email, code: resetPasswordCode, name: user.name, lang: user.preferredLanguage || 'en' })
     } else {
       // Enqueue SMS job for notification
-      notificationClient.enqueue({ type: notificationType.resetPasswordSMS, to: user.mobileNumber, code: resetPasswordCode, name: user.name })
+      await notificationClient.enqueue({ type: notificationType.resetPasswordSMS, to: user.mobileNumber, code: resetPasswordCode, name: user.name })
     }
 
     return this.result({ message: 'Reset password otp delivered' })

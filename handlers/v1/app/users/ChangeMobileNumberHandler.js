@@ -28,7 +28,7 @@ class ChangeMobileNumberHandler extends BaseHandler {
 
     let user = await UserDAO.baseUpdate(currentUser.id, { newMobileNumber, newMobileCountryId })
     const verifyCode = await makeConfirmOTPHelper(user.email)
-    notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
+    await notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
     return this.result({ message: `User requested to change mobile number to ${newMobileNumber}!` })
   }
 }
