@@ -184,6 +184,15 @@ A completed attachment can be used in stories (`attachments: [id]`) or as profil
 
 ---
 
+## Changing the Mobile Number
+
+1. `POST /api/v1/users/current/change-mobile-number` with `newMobileNumber` (with country code, without `+`) and `newMobileCountryId`. A code is sent to the new number by SMS.
+2. `POST /api/v1/users/current/confirm-otp` with `type: "MOBILE_NUMBER"` and `code`. Only now does the number change.
+
+`POST /api/v1/users/current/resend-otp` with `type: "MOBILE_NUMBER"` sends a new code, which replaces the previous one. Codes have `OTP_DIGITS` digits, are valid for `OTP_WINDOW` seconds and allow five attempts. A user can request five codes per hour. Sending needs the notifications consumer and the Twilio settings.
+
+---
+
 ## Deleting Users
 
 `DELETE /api/v1/users/{id}` (superadmin only) deactivates an account instead of erasing it:

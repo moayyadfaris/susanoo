@@ -4,6 +4,7 @@ const config = require('../config')
 const { emailClient, smsClient, notificationClient, redisClient } = require('handlers/RootProvider')
 const ResetPasswordEmail = require('notifications/ResetPasswordEmail')
 const ResetPasswordSMS = require('notifications/ResetPasswordSMS')
+const ChangeMobileNumberSMS = require('notifications/ChangeMobileNumberSMS')
 const WelcomeEmail = require('notifications/WelcomeEmail')
 const ChangeEmailEmail = require('notifications/ChangeEmailEmail')
 const ResetPasswordEmailAdmin = require('notifications/ResetPasswordEmailAdmin')
@@ -23,8 +24,7 @@ async function sendNotification ({ type, ...data }) {
     case notificationType.changeEmail:
       return emailClient.send(new ChangeEmailEmail(data))
     case notificationType.changeMobileNumber:
-      logger.warn('Sending mobile number change codes is not implemented')
-      return
+      return smsClient.send(new ChangeMobileNumberSMS(data))
     case notificationType.confirmEmail:
       return emailClient.send({
         from: config.email.from,
@@ -38,10 +38,11 @@ async function sendNotification ({ type, ...data }) {
 }
 
 /**
- * The mail server permanently refused the message (SMTP 5xx), so a retry cannot succeed
+ * The mail server (SMTP 5xx) or Twilio (such as an invalid number) permanently refused the message,
+ * so a retry cannot succeed
  */
 function isPermanentRejection (error) {
-  return error.code === 'EENVELOPE' && error.responseCode >= 500
+  return (error.code === 'EENVELOPE' && error.responseCode >= 500) || (error.code === 'PROVIDER_ERROR' && error.status === 400)
 }
 
 // Workers block on Redis, so BullMQ requires unlimited retries on their connection

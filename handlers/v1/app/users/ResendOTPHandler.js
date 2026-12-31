@@ -4,6 +4,8 @@ const { notificationClient } = require('handlers/RootProvider')
 const UserDAO = require('database/dao/UserDAO')
 const { makeConfirmOTPHelper } = require('helpers').authHelpers
 const { notificationType } = require('config')
+const { getUserService } = require('../../../../services')
+
 class ResendOTPHandler extends BaseHandler {
   static get accessTag () {
     return 'users:resend-otp'
@@ -22,14 +24,15 @@ class ResendOTPHandler extends BaseHandler {
 
   static async run (ctx) {
     const { currentUser } = ctx
+    if (ctx.body.type === 'MOBILE_NUMBER') {
+      await getUserService().resendMobileNumberCode({ userId: currentUser.id })
+      return this.result({ message: 'OTP code sent' })
+    }
+
     const user = await UserDAO.baseGetById(currentUser.id)
     const verifyCode = await makeConfirmOTPHelper(user.email)
 
-    if (ctx.body.type === 'EMAIL') {
-      await notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
-    } else {
-      await notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
-    }
+    await notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
     return this.result({ message: 'OTP code sent' })
   }
 }

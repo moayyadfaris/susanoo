@@ -29,6 +29,7 @@ class UserService extends BaseService {
     this.attachmentDAO = normalizeDAO(options.attachmentDAO, DefaultAttachmentDAO)
     this.attachmentService = options.attachmentService
     this.notificationClient = options.notificationClient || null
+    this.verificationCodes = options.verificationCodes
   }
 
   async registerUser(payload = {}, requestContext = {}) {
@@ -191,6 +192,57 @@ class UserService extends BaseService {
       this.logger.info('User restored', { userId, restoredBy: currentUser.id })
       return { id: userId }
     }, { userId, restoredBy: currentUser?.id })
+  }
+
+  /**
+   * The number changes only after the code sent to the new number is entered.
+   */
+  async requestMobileNumberChange({ userId, mobileNumber, countryId }) {
+    return this.executeOperation('requestMobileNumberChange', async () => {
+      const newMobileNumber = mobileNumber.replace(/\D/g, '')
+      const country = await this.countryDAO.query().findById(countryId)
+      // Messages go to "+<number>", so without the country code they would reach a stranger
+      if (!country || !newMobileNumber.startsWith(String(country.phonecode || ''))) {
+        throw new ErrorWrapper({
+          ...errorCodes.VALIDATION,
+          message: 'The mobile number must start with the code of its country',
+          layer: 'UserService.requestMobileNumberChange'
+        })
+      }
+      if (await this.userDAO.isMobileNumberExist(newMobileNumber)) {
+        throw new ErrorWrapper({ ...errorCodes.EMAIL_PHONE_ALREADY_TAKEN, layer: 'UserService.requestMobileNumberChange' })
+      }
+
+      await this.sendMobileNumberCode(userId, newMobileNumber)
+      await this.userDAO.query().findById(userId).patch({ newMobileNumber })
+    }, { userId })
+  }
+
+  async resendMobileNumberCode({ userId }) {
+    return this.executeOperation('resendMobileNumberCode', async () => {
+      const { newMobileNumber } = await this.userDAO.query().findById(userId).select('newMobileNumber')
+      if (!newMobileNumber) {
+        throw new ErrorWrapper({
+          ...errorCodes.VALIDATION,
+          message: 'No mobile number change was requested',
+          layer: 'UserService.resendMobileNumberCode'
+        })
+      }
+      await this.sendMobileNumberCode(userId, newMobileNumber)
+    }, { userId })
+  }
+
+  async sendMobileNumberCode(userId, mobileNumber) {
+    const code = await this.verificationCodes.create({ purpose: 'mobile-change', userId, target: mobileNumber })
+    await this.notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: mobileNumber, code })
+  }
+
+  async confirmMobileNumberChange({ userId, code }) {
+    return this.executeOperation('confirmMobileNumberChange', async () => {
+      const mobileNumber = await this.verificationCodes.use({ purpose: 'mobile-change', userId, code })
+      await this.userDAO.query().findById(userId).patch({ mobileNumber, newMobileNumber: null })
+      this.logger.info('Mobile number changed', { userId })
+    }, { userId })
   }
 
   async listUsers({ query = {}, currentUser, requestId, ip, headers = {} } = {}) {

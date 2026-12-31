@@ -1,10 +1,8 @@
-const { errorCodes, ErrorWrapper, RequestRule } = require('backend-core')
+const { RequestRule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
-const { notificationClient } = require('handlers/RootProvider')
-const { makeConfirmOTPHelper } = require('helpers').authHelpers
-const { notificationType } = require('config')
+const { getUserService } = require('../../../../services')
+
 class ChangeMobileNumberHandler extends BaseHandler {
   static get accessTag () {
     return 'users:change-mobile-number'
@@ -20,16 +18,13 @@ class ChangeMobileNumberHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    const { currentUser } = ctx
     const { newMobileNumber, newMobileCountryId } = ctx.body
-
-    const isExist = await UserDAO.isMobileNumberExist(newMobileNumber)
-    if (isExist) throw new ErrorWrapper({ ...errorCodes.EMAIL_PHONE_ALREADY_TAKEN })
-
-    let user = await UserDAO.baseUpdate(currentUser.id, { newMobileNumber, newMobileCountryId })
-    const verifyCode = await makeConfirmOTPHelper(user.email)
-    await notificationClient.enqueue({ type: notificationType.changeMobileNumber, to: user.newMobileNumber, code: verifyCode, name: user.name })
-    return this.result({ message: `User requested to change mobile number to ${newMobileNumber}!` })
+    await getUserService().requestMobileNumberChange({
+      userId: ctx.currentUser.id,
+      mobileNumber: newMobileNumber,
+      countryId: newMobileCountryId
+    })
+    return this.result({ message: 'A code was sent to the new mobile number' })
   }
 }
 

@@ -681,7 +681,8 @@ class UsersController extends BaseController {
      *      - JWT: []
      *     tags:
      *      - Users
-     *     summary: Change Mobile Number.
+     *     summary: Request a mobile number change
+     *     description: Sends a code to the new number. The number changes once the code is confirmed with /users/current/confirm-otp.
      *     produces:
      *       - application/json
      *     consumes:
@@ -694,8 +695,9 @@ class UsersController extends BaseController {
      *           properties:
      *             newMobileNumber:
      *               type: string
+     *               description: With country code, without +
      *             newMobileCountryId:
-     *               type: string
+     *               type: integer
      *     responses:
      *       '200':
      *         description: verification otp sent.
@@ -709,11 +711,13 @@ class UsersController extends BaseController {
      *                   type: string
      *       '400':
      *         description: Bad request
-     *       '404':
-     *          description: user not found
+     *       '409':
+     *         description: Number already taken
+     *       '429':
+     *         description: More than five codes in an hour, or too many requests
      *
      */
-    router.post('/users/current/change-mobile-number', this.handlerRunner(handlers.ChangeMobileNumberHandler))
+    router.post('/users/current/change-mobile-number', rateLimit(config.rateLimting.defaultConfig), this.handlerRunner(handlers.ChangeMobileNumberHandler))
     /**
      * @swagger
      * /users/current/confirm-otp:

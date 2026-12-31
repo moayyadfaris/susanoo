@@ -5,6 +5,7 @@ const UserModel = require('models/UserModel')
 const { otpHelper } = require('helpers').authHelpers
 const { errorCodes, ErrorWrapper } = require('backend-core')
 const config = require('config')
+const { getUserService } = require('../../../../services')
 
 class ConfirmOTPHandler extends BaseHandler {
   static get accessTag () {
@@ -25,6 +26,11 @@ class ConfirmOTPHandler extends BaseHandler {
 
   static async run (ctx) {
     const { currentUser } = ctx
+    if (ctx.body.type === 'MOBILE_NUMBER') {
+      await getUserService().confirmMobileNumberChange({ userId: currentUser.id, code: ctx.body.code })
+      return this.result({ message: 'OTP confirmed!' })
+    }
+
     let options = {
       digits: config.otp.digits
     }
@@ -39,15 +45,6 @@ class ConfirmOTPHandler extends BaseHandler {
       await UserDAO.baseUpdate(user.id, {
         newEmail: null,
         email: user.newEmail
-      })
-    }
-
-    if (ctx.body.type === 'MOBILE_NUMBER') {
-      await UserDAO.baseUpdate(user.id, {
-        mobileNumber: user.newMobileNumber,
-        mobileCountryId: user.newMobileCountryId,
-        newMobileNumber: null,
-        newMobileCountryId: null
       })
     }
 
