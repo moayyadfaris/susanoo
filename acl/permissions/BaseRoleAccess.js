@@ -10,6 +10,7 @@ class BaseRoleAccess {
 
       'users:change-password': false,
       'users:change-email': false,
+      'users:cancel-email-changing': false,
       'users:confirm-email': false,
       'users:send-email-confirm-token': false,
       'users:send-reset-password-email': false,

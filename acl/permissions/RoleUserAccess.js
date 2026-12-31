@@ -8,6 +8,7 @@ class RoleUserAccess extends BaseRoleAccess {
         'users:get-current-user': true,
         'users:change-password': true,
         'users:change-email': true,
+        'users:cancel-email-changing': true,
         'users:confirm-email': true,
         'users:send-email-confirm-token': true,
         'users:send-reset-password-email': true,

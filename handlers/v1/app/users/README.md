@@ -6,19 +6,11 @@
 5. Server check `emailConfirmToken` and update user entity to `{ isConfirmedRegistration: true, emailConfirmToken: null }` (ConfirmRegistrationHandler)
 
 # Change email use case
-1. FE send body `{ email: 'new_email@gmail.com' }` [POST] api/users/change-email (ChangeEmailHandler)
-2. Server check is email already exist in DB if exist throw error
-3. Generate `emailConfirmToken` (jwt)
-4. Sends token to new email (`To confirm email: ${newEmail} please follow this link >> supra.com/users/confirm-email?emailConfirmToken=${emailConfirmToken}`)
-5. Stores `newEmail` and `emailConfirmToken` fields to `users` table
-6. After that FE should show warning massage: `A confirmation email was sent to {{ newEmail }}. Your email will not be changed until you confirm!`
-7. User follow by email link [GET] `supra.com/frontend-spa/confirm-email?emailConfirmToken=jwt_string...`
-8. Front-end show confirm email page
-9. FE make request with body `{ emailConfirmToken: jwt_string... }` to [POST] api/users/confirm-email
-9. Server validate `emailConfirmToken` (ConfirmEmailHandler)
-10. Parse `new_email@gmail.com` from `emailConfirmToken` 
-11. Updates user data in DB `{ email: 'new_email@gmail.com', newEmail: null, emailConfirmToken: null }`
-12. FE display success message: 'Great! New email is applied!'
+1. FE sends `{ newEmail: 'new_email@gmail.com' }` to [POST] api/v1/users/current/change-email (ChangeEmailHandler)
+2. Server refuses an email address that already exists, stores `newEmail` and sends a code to the new address
+3. User enters the code, FE sends `{ type: 'EMAIL', code }` to [POST] api/v1/users/current/confirm-otp (ConfirmOTPHandler)
+4. Server replaces `email` with the address the code was sent to
+5. [POST] api/v1/users/current/resend-otp sends a new code, [POST] api/v1/users/cancel-email-changing cancels the change
 
 # Reset password use case
 1. User press forgot/reset password

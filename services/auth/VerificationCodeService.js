@@ -27,16 +27,20 @@ class VerificationCodeService {
     return count
   }
 
-  async create ({ purpose, userId, target }) {
+  async create ({ purpose, userId, target, digits = this.digits }) {
     const key = this.key(purpose, userId)
     const hour = Math.floor(Date.now() / 3600000)
     if (await this.count(`${key}:sent:${hour}`, 3600) > MAX_CODES_PER_HOUR) {
       throw new ErrorWrapper({ ...errorCodes.TOO_MANY_REQUESTS, layer: 'VerificationCodeService.create' })
     }
 
-    const code = String(crypto.randomInt(10 ** this.digits)).padStart(this.digits, '0')
+    const code = String(crypto.randomInt(10 ** digits)).padStart(digits, '0')
     await this.redisClient.setKey(key, { id: crypto.randomUUID(), code, target }, { ttl: this.ttl })
     return code
+  }
+
+  async cancel ({ purpose, userId }) {
+    await this.redisClient.removeKey(this.key(purpose, userId))
   }
 
   /**

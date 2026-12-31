@@ -4,13 +4,18 @@ const DefaultUserDAO = require('../../database/dao/UserDAO')
 const DefaultCountryDAO = require('../../database/dao/CountryDAO')
 const DefaultAttachmentDAO = require('../../database/dao/AttachmentDAO')
 const SessionInvalidationService = require('../auth/session/SessionInvalidationService')
-const { makePasswordHashHelper, makeConfirmOTPHelper, makeEmailConfirmTokenHelper, makeUpdateTokenHelper, checkPasswordHelper, jwtHelper } = require('../../helpers').authHelpers
+const { makePasswordHashHelper, makeEmailConfirmTokenHelper, makeResetPasswordTokenHelper, makeUpdateTokenHelper, checkPasswordHelper, jwtHelper } = require('../../helpers').authHelpers
 const validator = require('validator')
 const config = require('config')
 const crypto = require('crypto')
 
 const { notificationType } = config
 const roles = config.roles || {}
+
+// Anyone can request a reset for any account and guess, so these codes are always long
+const PASSWORD_RESET_DIGITS = Math.max(6, config.otp.digits)
+
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex')
 
 function normalizeDAO(dao, fallback) {
   if (!dao) return fallback
@@ -243,6 +248,169 @@ class UserService extends BaseService {
       await this.userDAO.query().findById(userId).patch({ mobileNumber, newMobileNumber: null })
       this.logger.info('Mobile number changed', { userId })
     }, { userId })
+  }
+
+  async requestEmailChange({ userId, email }) {
+    return this.executeOperation('requestEmailChange', async () => {
+      const newEmail = email.toLowerCase().trim()
+      if (await this.userDAO.isEmailExist(newEmail)) {
+        throw new ErrorWrapper({ ...errorCodes.EMAIL_ALREADY_TAKEN, layer: 'UserService.requestEmailChange' })
+      }
+      await this.userDAO.query().findById(userId).patch({ newEmail })
+      await this.sendEmailChangeCode(userId, newEmail)
+    }, { userId })
+  }
+
+  async resendEmailChangeCode({ userId }) {
+    return this.executeOperation('resendEmailChangeCode', async () => {
+      const { newEmail } = await this.userDAO.query().findById(userId).select('newEmail')
+      if (!newEmail) {
+        throw new ErrorWrapper({
+          ...errorCodes.VALIDATION,
+          message: 'No email change was requested',
+          layer: 'UserService.resendEmailChangeCode'
+        })
+      }
+      await this.sendEmailChangeCode(userId, newEmail)
+    }, { userId })
+  }
+
+  async sendEmailChangeCode(userId, email) {
+    const code = await this.verificationCodes.create({ purpose: 'email-change', userId, target: email })
+    await this.notificationClient.enqueue({ type: notificationType.changeEmail, to: email, code })
+  }
+
+  async cancelEmailChange({ userId }) {
+    return this.executeOperation('cancelEmailChange', async () => {
+      await this.verificationCodes.cancel({ purpose: 'email-change', userId })
+      await this.userDAO.query().findById(userId).patch({ newEmail: null, emailConfirmToken: null })
+    }, { userId })
+  }
+
+  async confirmEmailChange({ userId, code }) {
+    return this.executeOperation('confirmEmailChange', async () => {
+      const email = await this.verificationCodes.use({ purpose: 'email-change', userId, code })
+      // Links sent to the previous address must stop working
+      await this.userDAO.query().findById(userId).patch({
+        email, newEmail: null, emailConfirmToken: null, resetPasswordToken: null
+      })
+      this.logger.info('Email address changed', { userId })
+    }, { userId })
+  }
+
+  async sendPasswordResetCode(emailOrMobileNumber) {
+    return this.executeOperation('sendPasswordResetCode', async () => {
+      const user = await this.userDAO.getByEmailOrMobileNumber(emailOrMobileNumber)
+      if (!user.isVerified) {
+        throw new ErrorWrapper({ ...errorCodes.NOT_VERIFIED_RESET_PASSWORD, layer: 'UserService.sendPasswordResetCode' })
+      }
+
+      const byEmail = emailOrMobileNumber.includes('@')
+      const to = byEmail ? user.email : user.mobileNumber
+      const code = await this.verificationCodes.create({
+        purpose: 'password-reset', userId: user.id, target: to, digits: PASSWORD_RESET_DIGITS
+      })
+      await this.notificationClient.enqueue({
+        type: byEmail ? notificationType.resetPasswordEmail : notificationType.resetPasswordSMS,
+        to,
+        code,
+        name: user.name,
+        lang: user.preferredLanguage || 'en'
+      })
+    })
+  }
+
+  /**
+   * @returns {Promise<string>} token for resetPassword()
+   */
+  async checkPasswordResetCode(emailOrMobileNumber, code) {
+    return this.executeOperation('checkPasswordResetCode', async () => {
+      const user = await this.userDAO.getByEmailOrMobileNumber(emailOrMobileNumber)
+      await this.verificationCodes.use({ purpose: 'password-reset', userId: user.id, code })
+      return this.createPasswordResetToken(user)
+    })
+  }
+
+  async sendPasswordResetLink(email) {
+    return this.executeOperation('sendPasswordResetLink', async () => {
+      const user = await this.userDAO.getByEmail(email)
+      const token = await this.createPasswordResetToken(user)
+      await this.notificationClient.enqueue({
+        type: notificationType.resetPasswordEmailAdmin, to: user.email, token, name: user.name
+      })
+    })
+  }
+
+  // Only a hash is stored. This also invalidates the unhashed tokens of earlier versions,
+  // which could be obtained without access to the mailbox.
+  async createPasswordResetToken(user) {
+    const token = await makeResetPasswordTokenHelper(user)
+    await this.userDAO.query().findById(user.id).patch({ resetPasswordToken: hashToken(token) })
+    return token
+  }
+
+  async findUserByPasswordResetToken(token) {
+    const { sub: id } = await jwtHelper.verify(token, config.token.resetPassword.secret)
+    const user = await this.userDAO.query().findOne({ id, resetPasswordToken: hashToken(token) })
+    if (!user) {
+      throw new ErrorWrapper({ ...errorCodes.WRONG_RESET_PASSWORD_TOKEN, layer: 'UserService.findUserByPasswordResetToken' })
+    }
+    return user
+  }
+
+  async checkPasswordResetToken(token) {
+    return this.executeOperation('checkPasswordResetToken', async () => {
+      await this.findUserByPasswordResetToken(token)
+    })
+  }
+
+  async resetPassword(token, password) {
+    return this.executeOperation('resetPassword', async () => {
+      const { id: userId } = await this.findUserByPasswordResetToken(token)
+      const passwordHash = await makePasswordHashHelper(password)
+      // Matches the token again, so that parallel requests cannot use it twice
+      const changed = await this.userDAO.query()
+        .where({ id: userId, resetPasswordToken: hashToken(token) })
+        .patch({ passwordHash, resetPasswordToken: null })
+      if (!changed) {
+        throw new ErrorWrapper({ ...errorCodes.WRONG_RESET_PASSWORD_TOKEN, layer: 'UserService.resetPassword' })
+      }
+      await SessionInvalidationService.invalidateAllUserSessions(userId, { reason: 'password_change' })
+      this.logger.info('Password reset', { userId })
+    })
+  }
+
+  async resendRegistrationCode({ updateToken, mobileNumber }) {
+    return this.executeOperation('resendRegistrationCode', async () => {
+      const { sub: id } = await jwtHelper.verify(updateToken, config.token.updateToken.secret)
+      const user = await this.userDAO.query().findOne({ id, updateToken })
+      if (!user) throw new ErrorWrapper({ ...errorCodes.WRONG_UPDATE_TOKEN, layer: 'UserService.resendRegistrationCode' })
+      // A verified user must confirm a new number with a code sent to it
+      if (user.isVerified) {
+        throw new ErrorWrapper({ ...errorCodes.ACCOUNT_ALREADY_VERIFIED, layer: 'UserService.resendRegistrationCode' })
+      }
+
+      if (user.mobileNumber !== mobileNumber) await this.userDAO.query().findById(id).patch({ mobileNumber })
+      const code = await this.verificationCodes.create({ purpose: 'registration', userId: id, target: user.email })
+      await this.notificationClient.enqueue({
+        type: notificationType.createUser, to: user.email, code, name: user.name, lang: user.preferredLanguage || 'en'
+      })
+    })
+  }
+
+  async confirmRegistrationCode(email, code) {
+    return this.executeOperation('confirmRegistrationCode', async () => {
+      const user = await this.userDAO.getByEmail(email)
+      if (user.isVerified) {
+        throw new ErrorWrapper({ ...errorCodes.EMAIL_ALREADY_CONFIRMED, layer: 'UserService.confirmRegistrationCode' })
+      }
+      if (!user.isActive) {
+        throw new ErrorWrapper({ ...errorCodes.ACCESS_DENIED, layer: 'UserService.confirmRegistrationCode' })
+      }
+      await this.verificationCodes.use({ purpose: 'registration', userId: user.id, code })
+      await this.userDAO.query().findById(user.id).patch({ isVerified: true, updateToken: null })
+      return user
+    })
   }
 
   async listUsers({ query = {}, currentUser, requestId, ip, headers = {} } = {}) {
@@ -531,7 +699,7 @@ class UserService extends BaseService {
         })
       }
 
-      const user = await this.userDAO.baseGetById(userId)
+      const user = await this.userDAO.baseGetById(userId, { includeHidden: true })
       if (!user || user.emailConfirmToken !== emailConfirmToken) {
         throw new ErrorWrapper({
           ...errorCodes.WRONG_EMAIL_CONFIRM_TOKEN
@@ -619,7 +787,11 @@ class UserService extends BaseService {
         }
       }
 
-      const newEmail = user.newEmail
+      // The token proves access only to the address it was sent to
+      const newEmail = tokenPayload.newEmail
+      if (newEmail ? newEmail !== user.newEmail : tokenPayload.email !== user.email) {
+        throw new ErrorWrapper({ ...errorCodes.WRONG_EMAIL_CONFIRM_TOKEN })
+      }
 
       if (newEmail) {
         await this.userDAO.baseUpdate(userId, {
@@ -1036,11 +1208,10 @@ class UserService extends BaseService {
 
   async initializeVerification(user, logContext) {
     try {
-      const verifyCode = await makeConfirmOTPHelper(user.email)
+      const verifyCode = await this.verificationCodes.create({ purpose: 'registration', userId: user.id, target: user.email })
       const updateToken = await makeUpdateTokenHelper(user)
 
       await this.userDAO.baseUpdate(user.id, {
-        verifyCode,
         updateToken,
         verifyCodeSentAt: new Date()
       })
@@ -1173,6 +1344,7 @@ class UserService extends BaseService {
         emailVerified: false,
         mobileVerified: false,
         verificationRequired: verificationData.verificationRequired,
+        updateToken: verificationData.updateToken, // needed to request another code
         nextStep: verificationData.verificationRequired ? 'verify_mobile' : 'complete_profile'
       },
       referral: referralData ? {

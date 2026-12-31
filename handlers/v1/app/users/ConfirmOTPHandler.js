@@ -1,10 +1,6 @@
 const { RequestRule, Rule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
-const { otpHelper } = require('helpers').authHelpers
-const { errorCodes, ErrorWrapper } = require('backend-core')
-const config = require('config')
 const { getUserService } = require('../../../../services')
 
 class ConfirmOTPHandler extends BaseHandler {
@@ -25,32 +21,10 @@ class ConfirmOTPHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    const { currentUser } = ctx
-    if (ctx.body.type === 'MOBILE_NUMBER') {
-      await getUserService().confirmMobileNumberChange({ userId: currentUser.id, code: ctx.body.code })
-      return this.result({ message: 'OTP confirmed!' })
-    }
-
-    let options = {
-      digits: config.otp.digits
-    }
-    const user = await UserDAO.baseGetById(currentUser.id)
-    const isValid = await otpHelper.verify(ctx.body.code, user.email, options)
-
-    if (!isValid) {
-      throw new ErrorWrapper({ ...errorCodes.WRONG_OTP_CONFIRM_TOKEN })
-    }
-
-    if (ctx.body.type === 'EMAIL') {
-      await UserDAO.baseUpdate(user.id, {
-        newEmail: null,
-        email: user.newEmail
-      })
-    }
-
-    return this.result({
-      message: 'OTP confirmed!'
-    })
+    const request = { userId: ctx.currentUser.id, code: ctx.body.code }
+    if (ctx.body.type === 'EMAIL') await getUserService().confirmEmailChange(request)
+    else await getUserService().confirmMobileNumberChange(request)
+    return this.result({ message: 'OTP confirmed!' })
   }
 }
 

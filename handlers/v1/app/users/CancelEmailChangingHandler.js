@@ -1,5 +1,5 @@
 const BaseHandler = require('handlers/BaseHandler')
-const UserDAO = require('database/dao/UserDAO')
+const { getUserService } = require('../../../../services')
 
 class CancelEmailChangingHandler extends BaseHandler {
   static get accessTag () {
@@ -7,12 +7,7 @@ class CancelEmailChangingHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    const { currentUser } = ctx
-    await UserDAO.baseUpdate(currentUser.id, {
-      newEmail: null,
-      emailConfirmToken: null
-    })
-
+    await getUserService().cancelEmailChange({ userId: ctx.currentUser.id })
     return this.result({ message: 'Email changing canceled!' })
   }
 }

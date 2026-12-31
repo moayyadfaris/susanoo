@@ -1,16 +1,8 @@
 const { RequestRule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
-const { makeResetPasswordTokenHelper } = require('helpers').authHelpers
-const { notificationType } = require('config')
-const { notificationClient } = require('handlers/RootProvider')
-/**
- * 1) get email from body request
- * 2) find user in DB by email
- * 3) generate and store resetPasswordToken to DB
- * 4) send reset email
- */
+const { getUserService } = require('../../../../services')
+
 class SendResetPasswordTokenHandler extends BaseHandler {
   static get accessTag () {
     return 'web#users:send-reset-password-token'
@@ -25,11 +17,8 @@ class SendResetPasswordTokenHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    let user = await UserDAO.getByEmail(ctx.body.email)
-    const resetPasswordToken = await makeResetPasswordTokenHelper(user)
-    await UserDAO.baseUpdate(user.id, { resetPasswordToken })
-    await notificationClient.enqueue({ type: notificationType.resetPasswordEmailAdmin, to: user.email, token: resetPasswordToken, name: user.name })
     // Never return the token: only the owner of the mailbox may receive it
+    await getUserService().sendPasswordResetLink(ctx.body.email)
     return this.result({ message: 'Reset password email sent' })
   }
 }

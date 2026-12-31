@@ -4,6 +4,7 @@ const Knex = require('knex')
 const Redis = require('ioredis')
 const { Queue } = require('bullmq')
 const config = require('config')
+const predictableCodes = require('tests/helpers/predictableCodes')
 const { startFakeTwilio } = require('tests/helpers/fakeTwilio')
 const { startProcess, stopProcess } = require('tests/helpers/processes')
 
@@ -92,6 +93,17 @@ describe('Mobile number change', function () {
     ok(await confirm(user, code))
     expect(await knex('users').where({ id: user.id }).first()).to.include({ mobileNumber: number, newMobileNumber: null })
     expect((await confirm(user, code)).status).to.equal(401)
+  })
+
+  it('does not accept codes calculated from the email address', async () => {
+    const user = await createUser()
+    const number = nextNumber()
+    ok(await change(user, number))
+    const code = await codeSentTo(number)
+    for (const guess of predictableCodes(user.email, code.length)) {
+      if (guess !== code) expect((await confirm(user, guess)).status).to.equal(401)
+    }
+    expect(await numberOf(user)).to.equal(user.mobileNumber)
   })
 
   it('stops accepting a code after five wrong attempts', async () => {

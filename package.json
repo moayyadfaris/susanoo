@@ -48,7 +48,6 @@
     "ms": "^2.1.3",
     "node-cache": "^5.1.2",
     "nodemailer": "^11.4.1",
-    "otplib": "^12.0.1",
     "socket.io": "^4.8.4",
     "stack-trace": "1.0.0-pre2",
     "stdout-stream": "^2.0.0",

@@ -184,12 +184,18 @@ A completed attachment can be used in stories (`attachments: [id]`) or as profil
 
 ---
 
-## Changing the Mobile Number
+## Verification Codes
 
-1. `POST /api/v1/users/current/change-mobile-number` with `newMobileNumber` (with country code, without `+`) and `newMobileCountryId`. A code is sent to the new number by SMS.
-2. `POST /api/v1/users/current/confirm-otp` with `type: "MOBILE_NUMBER"` and `code`. Only now does the number change.
+Password reset, registration, email and mobile number changes use random single-use codes (`services/auth/VerificationCodeService.js`). Codes are valid for `OTP_WINDOW` seconds and allow five wrong attempts; a user can get five codes per hour and purpose. They have `OTP_DIGITS` digits, password reset codes at least six.
 
-`POST /api/v1/users/current/resend-otp` with `type: "MOBILE_NUMBER"` sends a new code, which replaces the previous one. Codes have `OTP_DIGITS` digits, are valid for `OTP_WINDOW` seconds and allow five attempts. A user can request five codes per hour. Sending needs the notifications consumer and the Twilio settings.
+| Purpose | Request a code | Use the code |
+|---------|----------------|--------------|
+| Registration | `POST /users`, again with `POST /users/send-verify-otp` (`mobileNumber`, `updateToken` from the registration response) | `POST /users/confirm-otp` |
+| Password reset | `POST /users/send-reset-password-otp` | `POST /users/check-reset-password-otp`, then `POST /users/reset-password` with the returned `setPasswordToken` |
+| Email change | `POST /users/current/change-email`, again with `POST /users/current/resend-otp` (`type: "EMAIL"`) | `POST /users/current/confirm-otp` (`type: "EMAIL"`) |
+| Mobile number change | `POST /users/current/change-mobile-number`, again with `POST /users/current/resend-otp` (`type: "MOBILE_NUMBER"`) | `POST /users/current/confirm-otp` (`type: "MOBILE_NUMBER"`) |
+
+Codes for a new email address or mobile number are sent to that address or number, and it replaces the old one only when the code is entered. Mobile numbers include the country code, without `+`. Sending needs the notifications consumer, and the SMTP or Twilio settings.
 
 ---
 

@@ -1,10 +1,8 @@
-const { errorCodes, ErrorWrapper, RequestRule } = require('backend-core')
+const { RequestRule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
-const { notificationClient } = require('handlers/RootProvider')
-const { makeConfirmOTPHelper } = require('helpers').authHelpers
-const { notificationType } = require('config')
+const { getUserService } = require('../../../../services')
+
 class ChangeEmailHandler extends BaseHandler {
   static get accessTag () {
     return 'users:change-email'
@@ -19,15 +17,8 @@ class ChangeEmailHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    const { currentUser } = ctx
     const { newEmail } = ctx.body
-
-    const isExist = await UserDAO.isEmailExist(newEmail)
-    if (isExist) throw new ErrorWrapper({ ...errorCodes.EMAIL_ALREADY_TAKEN })
-
-    let user = await UserDAO.baseUpdate(currentUser.id, { newEmail })
-    const verifyCode = await makeConfirmOTPHelper(user.email)
-    await notificationClient.enqueue({ type: notificationType.changeEmail, to: user.newEmail, code: verifyCode, name: user.name })
+    await getUserService().requestEmailChange({ userId: ctx.currentUser.id, email: newEmail })
     return this.result({ message: `User requested change email to ${newEmail}!` })
   }
 }

@@ -1,15 +1,8 @@
-const { errorCodes, ErrorWrapper, RequestRule } = require('backend-core')
+const { RequestRule } = require('backend-core')
 const BaseHandler = require('handlers/BaseHandler')
-const { otpHelper, makeResetPasswordTokenHelper } = require('helpers').authHelpers
-const UserDAO = require('database/dao/UserDAO')
 const UserModel = require('models/UserModel')
-const config = require('config')
-/**
- * 1) verify resetPasswordToken
- * 2) compare existing resetPasswordToken from DB and resetPasswordToken from request
- * 3) make hash from new password
- * 4) update user entity in DB with new hash, reset resetPasswordToken and refreshTokensMap
- */
+const { getUserService } = require('../../../../services')
+
 class CheckResetPasswordOTPHandler extends BaseHandler {
   static get accessTag () {
     return 'users:check-reset-password-otp'
@@ -25,24 +18,9 @@ class CheckResetPasswordOTPHandler extends BaseHandler {
   }
 
   static async run (ctx) {
-    const user = await UserDAO.getByEmailOrMobileNumber(ctx.body.email_or_mobile_number)
-    let options = {
-      digits: config.otp.digits
-    }
-    const isValid = await otpHelper.verify(ctx.body.code, user.email, options)
-
-    if (!isValid) {
-      throw new ErrorWrapper({ ...errorCodes.WRONG_RESET_PASSWORD_OTP })
-    }
-
-    const resetPasswordToken = await makeResetPasswordTokenHelper(user)
-
-    await UserDAO.baseUpdate(user.id, { resetPasswordToken, resetPasswordOTP: '' })
-
+    const setPasswordToken = await getUserService().checkPasswordResetCode(ctx.body.email_or_mobile_number, ctx.body.code)
     return this.result({
-      data: {
-        setPasswordToken: resetPasswordToken
-      },
+      data: { setPasswordToken },
       message: 'Check reset OTP process was successfully applied'
     })
   }
