@@ -5,6 +5,7 @@ class BaseRoleAccess {
       'users:update': false,
       'users:get-by-id': false,
       'users:remove': false,
+      'users:restore': false,
       'users:get-current-user': false,
 
       'users:change-password': false,

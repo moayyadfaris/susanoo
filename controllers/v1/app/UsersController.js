@@ -228,7 +228,62 @@ class UsersController extends BaseController {
      */
     router.post('/users', this.handlerRunner(handlers.CreateUserHandler))
     // router.patch('/users', this.handlerRunner(handlers.UpdateUserHandler))
+    /**
+     * @swagger
+     * /users/{id}:
+     *   delete:
+     *     security:
+     *      - JWT: []
+     *     tags:
+     *      - Users
+     *     summary: Delete a user (superadmin)
+     *     description: Signs the user out everywhere and hides the account until it is restored. Stories and files stay, and the email address and mobile number stay reserved.
+     *     produces:
+     *      - application/json
+     *     parameters:
+     *      - name: id
+     *        in: path
+     *        required: true
+     *        type: string
+     *        format: uuid
+     *     responses:
+     *       200:
+     *         description: User deleted
+     *       403:
+     *         description: Not allowed, or your own account
+     *       404:
+     *         description: User not found
+     *       503:
+     *         description: User deleted, but not signed out everywhere; repeat the request
+     */
     router.delete('/users/:id', this.handlerRunner(handlers.RemoveUserHandler))
+    /**
+     * @swagger
+     * /users/{id}/restore:
+     *   post:
+     *     security:
+     *      - JWT: []
+     *     tags:
+     *      - Users
+     *     summary: Restore a deleted user (superadmin)
+     *     description: The user can log in again with the same password.
+     *     produces:
+     *      - application/json
+     *     parameters:
+     *      - name: id
+     *        in: path
+     *        required: true
+     *        type: string
+     *        format: uuid
+     *     responses:
+     *       200:
+     *         description: User restored
+     *       403:
+     *         description: Not allowed
+     *       404:
+     *         description: No deleted user with this id
+     */
+    router.post('/users/:id/restore', this.handlerRunner(handlers.RestoreUserHandler))
 
     router.post('/users/send-reset-password-email', this.handlerRunner(handlers.SendResetPasswordEmailHandler))
     /**

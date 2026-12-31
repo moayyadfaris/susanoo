@@ -142,6 +142,57 @@ class UserService extends BaseService {
     }, context)
   }
 
+  /**
+   * Soft delete: the account and its content stay, but the user is signed out and hidden until restored.
+   * Can be repeated, which also finishes a deletion whose sign-out failed.
+   */
+  async removeUser({ userId, currentUser }) {
+    return this.executeOperation('removeUser', async () => {
+      if (userId === currentUser.id) {
+        throw new ErrorWrapper({
+          ...errorCodes.FORBIDDEN,
+          message: 'You cannot delete your own account',
+          layer: 'UserService.removeUser'
+        })
+      }
+
+      // Before the sessions, so that the user cannot start a new one in between
+      await this.userDAO.query().findById(userId).patch({
+        deletedAt: new Date().toISOString(),
+        deletedBy: currentUser.id,
+        resetPasswordToken: null,
+        resetPasswordCode: null,
+        resetPasswordOTP: null
+      })
+      const user = await this.userDAO.queryDeleted().findById(userId).select('id', 'deletedAt')
+      if (!user) throw this.userDAO.errorEmptyResponse({ id: userId })
+
+      const { cacheCleared, sessionsInvalidated } = await SessionInvalidationService.invalidateAllUserSessions(userId, {
+        reason: 'account_disabled'
+      })
+      if (!cacheCleared) {
+        throw new ErrorWrapper({
+          ...errorCodes.SERVICE_UNAVAILABLE,
+          message: 'User deleted, but not signed out everywhere. Repeat the request',
+          layer: 'UserService.removeUser'
+        })
+      }
+
+      this.logger.info('User deleted', { userId, deletedBy: currentUser.id, sessionsInvalidated })
+      return { id: user.id, deletedAt: user.deletedAt, sessionsInvalidated }
+    }, { userId, deletedBy: currentUser?.id })
+  }
+
+  async restoreUser({ userId, currentUser }) {
+    return this.executeOperation('restoreUser', async () => {
+      const restored = await this.userDAO.queryDeleted().findById(userId).patch({ deletedAt: null, deletedBy: null })
+      if (!restored) throw this.userDAO.errorEmptyResponse({ id: userId })
+
+      this.logger.info('User restored', { userId, restoredBy: currentUser.id })
+      return { id: userId }
+    }, { userId, restoredBy: currentUser?.id })
+  }
+
   async listUsers({ query = {}, currentUser, requestId, ip, headers = {} } = {}) {
     const context = {
       requestId: requestId || crypto.randomUUID(),
@@ -643,7 +694,7 @@ class UserService extends BaseService {
 
     try {
       const result = await knex.transaction(async (trx) => {
-        const existingEmailUser = await this.userDAO.query(trx)
+        const existingEmailUser = await this.userDAO.queryWithDeleted(trx)
           .where('email', body.email.toLowerCase().trim())
           .first()
 
@@ -654,7 +705,7 @@ class UserService extends BaseService {
           }
         }
 
-        const existingMobileUser = await this.userDAO.query(trx)
+        const existingMobileUser = await this.userDAO.queryWithDeleted(trx)
           .where('mobileNumber', body.mobileNumber)
           .where('countryId', body.countryId)
           .first()
@@ -1165,7 +1216,7 @@ class UserService extends BaseService {
       referralCode = this.generateReferralCode()
 
       try {
-        const existing = await this.userDAO.query()
+        const existing = await this.userDAO.queryWithDeleted()
           .where('referralCode', referralCode)
           .first()
 
@@ -1638,12 +1689,12 @@ class UserService extends BaseService {
     let existingUser = null
     switch (type) {
       case 'email':
-        existingUser = await this.userDAO.query()
+        existingUser = await this.userDAO.queryWithDeleted()
           .where('email', value)
           .first()
         break
       case 'phone':
-        const query = this.userDAO.query().where('mobileNumber', value)
+        const query = this.userDAO.queryWithDeleted().where('mobileNumber', value)
         if (countryCode) {
           const validCountry = await this.countryDAO.query()
             .where('iso', countryCode.toUpperCase())

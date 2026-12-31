@@ -97,6 +97,7 @@ class ListUsersHandler extends BaseHandler {
               username: joi.string().min(1).max(50),
               isActive: joi.boolean(),
               isEmailConfirmed: joi.boolean(),
+              isDeleted: joi.boolean(),
               hasProfileImage: joi.boolean(),
               createdAfter: joi.date().iso(),
               createdBefore: joi.date().iso(),
@@ -107,7 +108,7 @@ class ListUsersHandler extends BaseHandler {
             const result = filterSchema.validate(v)
             return result.error ? result.error.message : true
           },
-          description: 'Object; filtering options - name, firstName, lastName, email, username, isActive, isEmailConfirmed, hasProfileImage, createdAfter, createdBefore, updatedAfter, updatedBefore'
+          description: 'Object; filtering options - name, firstName, lastName, email, username, isActive, isEmailConfirmed, isDeleted, hasProfileImage, createdAfter, createdBefore, updatedAfter, updatedBefore'
         }), { required: false }),
 
         // Search functionality

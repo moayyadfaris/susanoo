@@ -3,6 +3,7 @@ const GetUserByIdHandler = require('./GetUserByIdHandler')
 const CreateUserHandler = require('./CreateUserHandler')
 const UpdateUserHandler = require('./UpdateUserHandler')
 const RemoveUserHandler = require('./RemoveUserHandler')
+const RestoreUserHandler = require('./RestoreUserHandler')
 
 const GetCurrentUserHandler = require('./GetCurrentUserHandler')
 const GetProfileHandler = require('./GetProfileHandler')
@@ -33,6 +34,7 @@ module.exports = {
   CreateUserHandler,
   UpdateUserHandler,
   RemoveUserHandler,
+  RestoreUserHandler,
 
   GetCurrentUserHandler,
   GetProfileHandler,

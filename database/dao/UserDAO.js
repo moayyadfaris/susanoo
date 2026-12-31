@@ -88,6 +88,22 @@ class UserDAO extends BaseDAO {
    * ------------------------------
    */
 
+  /**
+   * Deleted users are left out of every query, also when users are loaded as a relation.
+   * Use queryWithDeleted() where they matter, such as for unique columns.
+   */
+  static query (...args) {
+    return super.query(...args).whereNull('users.deletedAt')
+  }
+
+  static queryWithDeleted (...args) {
+    return super.query(...args)
+  }
+
+  static queryDeleted (...args) {
+    return super.query(...args).whereNotNull('users.deletedAt')
+  }
+
   static create (data) {
     assert.object(data, { required: true })
     assert.string(data.passwordHash, { notEmpty: true })
@@ -155,7 +171,7 @@ class UserDAO extends BaseDAO {
   static async isEmailExist (email) {
     assert.validate(email, UserModel.schema.email, { required: true })
 
-    const data = await this.query().where({ email }).first()
+    const data = await this.queryWithDeleted().where({ email }).first()
     return Boolean(data)
   }
 
@@ -167,14 +183,14 @@ class UserDAO extends BaseDAO {
   static async isMobileNumberExist (mobileNumber) {
     assert.validate(mobileNumber, UserModel.schema.mobileNumber, { required: true })
 
-    const data = await this.query().where({ mobileNumber }).first()
+    const data = await this.queryWithDeleted().where({ mobileNumber }).first()
     return Boolean(data)
   }
 
   static async checkEmailAvailability (email) {
     assert.validate(email, UserModel.schema.email, { required: true })
 
-    const data = await this.query().where({ email }).first()
+    const data = await this.queryWithDeleted().where({ email }).first()
     return { available: !data }
   }
 
@@ -264,7 +280,8 @@ class UserDAO extends BaseDAO {
    * Build advanced query with filtering, search, sorting, and includes
    */
   static buildAdvancedQuery(params) {
-    let query = this.query()
+    const deleted = params.filter?.isDeleted === true
+    let query = deleted ? this.queryDeleted() : this.query()
 
     // Apply search functionality
     if (params.search) {
@@ -305,6 +322,7 @@ class UserDAO extends BaseDAO {
       const safeColumns = allColumns.filter(col => !sensitiveFields.includes(col))
       query = query.select(safeColumns.map(col => `users.${col}`))
     }
+    if (deleted) query = query.select('users.deletedAt', 'users.deletedBy')
 
     // Apply includes/relations
     if (params.include && params.include.length > 0) {

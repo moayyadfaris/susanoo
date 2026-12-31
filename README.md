@@ -184,6 +184,19 @@ A completed attachment can be used in stories (`attachments: [id]`) or as profil
 
 ---
 
+## Deleting Users
+
+`DELETE /api/v1/users/{id}` (superadmin only) deactivates an account instead of erasing it:
+
+- The user is signed out everywhere, cannot log in or reset the password, and no longer appears in the API.
+- Stories and files stay; stories are shown without their author.
+- The email address and mobile number stay reserved.
+- `GET /api/v1/users?filter={"isDeleted":true}` lists deleted users, and `POST /api/v1/users/{id}/restore` brings one back.
+
+Personal data stays in the database, so this does not fulfil a request to erase it.
+
+---
+
 ## Security & Middleware
 
 Key middlewares in `middlewares/`:
