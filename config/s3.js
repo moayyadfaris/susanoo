@@ -14,7 +14,7 @@ class S3Config extends BaseConfig {
     this.bucket = this.set('S3_BUCKET', this.joi.string().required())
     // Only for S3-compatible servers; empty means AWS
     this.endpoint = this.set('S3_ENDPOINT', this.joi.string().uri().allow(''), '')
-    // Only used for thumbnails and video streams, which an external process creates
+    // Only used for the thumbnails and streams of videos, which an external process creates
     this.baseUrl = this.set('S3_BASE_URL', this.joi.string().required()).replace(/\/$/, '') + '/'
 
     this.mimeTypes = this.setList('ALLOWED_MIME_TYPES')

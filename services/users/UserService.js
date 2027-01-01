@@ -113,7 +113,7 @@ class UserService extends BaseService {
         await this.attachmentService.removeProfileImage(previousId, userId)
       }
 
-      return { id: image.id, url: image.fullPath(), mimeType: image.mimeType, size: image.size, originalName: image.originalName }
+      return { id: image.id, url: image.fullPath(), thumbnails: image.thumbnails(), mimeType: image.mimeType, size: image.size, originalName: image.originalName }
     }, { userId, attachmentId })
   }
 
@@ -1646,6 +1646,7 @@ class UserService extends BaseService {
       formatted.profileImage = {
         id: user.profileImage.id,
         url: DefaultAttachmentDAO.urlOf(user.profileImage),
+        thumbnails: DefaultAttachmentDAO.thumbnailsOf(user.profileImage),
         originalName: user.profileImage.originalName,
         size: user.profileImage.size,
         mimeType: user.profileImage.mimeType
@@ -1756,6 +1757,7 @@ class UserService extends BaseService {
       sanitized.profileImage = {
         id: sanitized.profileImage.id,
         url: DefaultAttachmentDAO.urlOf(sanitized.profileImage),
+        thumbnails: DefaultAttachmentDAO.thumbnailsOf(sanitized.profileImage),
         originalName: sanitized.profileImage.originalName,
         size: sanitized.profileImage.size,
         mimeType: sanitized.profileImage.mimeType

@@ -167,16 +167,19 @@ Each service exposes methods wrapped with `executeOperation()` for consistent lo
 
 ## File Uploads
 
-Clients upload straight to S3, so file contents never pass through the API:
+Clients upload straight to S3:
 
 1. `POST /api/v1/attachments/uploads` with `originalName`, `mimeType`, `size` (exact bytes) and optionally `category`. The response contains `attachmentId` and `upload` (`url` and `fields`), valid for 15 minutes.
 2. `POST` a `multipart/form-data` form to `upload.url`: every entry of `upload.fields`, then the file as the last field, named `file`.
-3. `POST /api/v1/attachments/uploads/{attachmentId}/complete`. The API checks the size and the real content type, and returns the attachment.
+3. `POST /api/v1/attachments/uploads/{attachmentId}/complete`. The API checks the size and the real content type, processes images, and returns the attachment.
 
 A completed attachment can be used in stories (`attachments: [id]`) or as profile image (`POST /api/v1/users/current/profile-image` with `attachmentId`). The same routes exist under `/api/v1/web`.
 
 - Files are private. Responses contain links that work for one hour; load the story or profile again for a new one.
 - Allowed types and sizes: `ALLOWED_MIME_TYPES`, `MAX_FILE_SIZE`, `MAX_IMAGE_SIZE`, `MAX_VIDEO_SIZE`. Types whose content cannot be verified (see `services/attachments/fileContent.js`) are refused even when listed.
+- JPEG, PNG, GIF and WebP images are saved again without hidden data: location, camera, dates and comments. Photos are turned upright, and `size` becomes the size of the new file. Videos, documents and BMP images are stored as they are.
+- `thumbnails` contains links to WebP versions that fit into each of `ALLOWED_THUMBNAIL_SIZES`. Images uploaded before this feature have none, and keep their hidden data.
+- Damaged images, and images of more than 60 megapixels (25 for WebP), are refused. Each process handles one image at a time and needs up to about 700 MB for the largest ones.
 - Uploads that are not completed within a day are deleted.
 - The S3 credentials need `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket (without it S3 answers 403 instead of 404 for a missing file).
 - For uploads from a browser, add a CORS rule to the bucket that allows `POST` and `GET` from your site's origin.

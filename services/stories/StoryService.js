@@ -778,6 +778,7 @@ class StoryService extends BaseService {
       mimeType: attachment.mimeType,
       size: attachment.size,
       url: AttachmentDAO.urlOf(attachment),
+      thumbnails: AttachmentDAO.thumbnailsOf(attachment),
       category: attachment.category,
       securityStatus: attachment.securityStatus,
       createdAt: attachment.createdAt,

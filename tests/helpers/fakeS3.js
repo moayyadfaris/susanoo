@@ -32,6 +32,10 @@ async function startFakeS3 () {
     if (req.method === 'POST') return formPost(path, req, body)
     if (!req.headers.authorization && !url.searchParams.get('X-Amz-Signature')) return [403]
 
+    if (req.method === 'PUT' && !req.headers['x-amz-copy-source']) {
+      put(path, body, req.headers['content-type'])
+      return [200, { etag: objects.get(path).etag }]
+    }
     if (req.method === 'PUT') {
       const source = objects.get(`/${req.headers['x-amz-copy-source']}`)
       if (!source) return [404]

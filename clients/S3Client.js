@@ -4,7 +4,8 @@ const {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
-  HeadObjectCommand
+  HeadObjectCommand,
+  PutObjectCommand
 } = require('@aws-sdk/client-s3')
 const { createPresignedPost } = require('@aws-sdk/s3-presigned-post')
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner')
@@ -60,6 +61,16 @@ class S3Client {
       Bucket: this.bucket, Key: key, Range: `bytes=0-${bytes - 1}`, IfMatch: etag
     }))
     return Buffer.from(await Body.transformToByteArray())
+  }
+
+  /** All of exactly this version of an object */
+  async read (key, etag) {
+    const { Body } = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, IfMatch: etag }))
+    return Buffer.from(await Body.transformToByteArray())
+  }
+
+  async write (key, body, contentType) {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }))
   }
 
   /** Copies exactly this version of an object, and stores the given content type with it */

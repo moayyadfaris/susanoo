@@ -2,6 +2,7 @@ const { expect } = require('chai')
 const axios = require('axios')
 const crypto = require('crypto')
 const Knex = require('knex')
+const sharp = require('sharp')
 const { startFakeS3 } = require('tests/helpers/fakeS3')
 const { startProcess, stopProcess } = require('tests/helpers/processes')
 
@@ -14,6 +15,7 @@ const PNG = Buffer.concat([
   Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
   Buffer.alloc(1000, 1)
 ])
+// A document is stored as it is, unlike an image
 const PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n')
 const HTML = Buffer.alloc(PNG.length, '<script>alert(1)</script>')
 
@@ -37,7 +39,7 @@ describe('Attachment uploads', function () {
     const s3 = require('config').s3
     service = new AttachmentService({
       attachmentDAO: AttachmentDAO.bindKnex(knex),
-      s3: { client: new S3Client({ ...s3, endpoint }), getMaxSizeForType: type => s3.getMaxSizeForType(type) }
+      s3: { client: new S3Client({ ...s3, endpoint }), thumbnailSizes: s3.thumbnailSizes, getMaxSizeForType: type => s3.getMaxSizeForType(type) }
     })
 
     server = await startProcess('main.js', {
@@ -103,12 +105,13 @@ describe('Attachment uploads', function () {
   describe('uploading', () => {
     it('stores a file that only signed links can read', async () => {
       const attachment = await upload()
-      expect(attachment).to.include({ originalName: 'My file.png', mimeType: 'image/png', size: PNG.length })
+      expect(attachment).to.include({ originalName: 'My file.png', mimeType: 'image/png' })
 
       const file = await download(attachment.url)
       expect(file.status).to.equal(200)
       expect(file.headers['content-type']).to.equal('image/png')
-      expect(file.data.equals(PNG)).to.equal(true)
+      expect(file.data.length).to.equal(attachment.size)
+      expect((await sharp(file.data).metadata())).to.include({ format: 'png', width: 1, height: 1 })
       expect((await download(attachment.downloadUrl)).headers['content-disposition']).to.include('My%20file.png')
       expect((await download(attachment.url.split('?')[0])).status).to.equal(403)
     })
@@ -196,11 +199,13 @@ describe('Attachment uploads', function () {
       const { data } = await http.get(`${API}/stories/${created.data.data.id}?include=attachments`, { headers: users.owner.headers })
       expect(data.data.attachments.map(({ id }) => id)).to.deep.equal([attachment.id])
       expect((await download(data.data.attachments[0].url)).status).to.equal(200)
+      expect((await download(data.data.attachments[0].thumbnails[0].path)).headers['content-type']).to.equal('image/webp')
     })
 
     it('links a completed upload to an existing story', async () => {
       const story = (await createStory()).data.data
       const attachment = await upload(PDF, 'application/pdf')
+      expect((await download(attachment.url)).data.equals(PDF)).to.equal(true)
       const response = await http.post(`${API}/stories/${story.id}/attachments/${attachment.id}`, {}, { headers: users.owner.headers })
       expect(response.status, JSON.stringify(response.data)).to.equal(200)
     })
@@ -236,6 +241,7 @@ describe('Attachment uploads', function () {
       expect((await setImage(first.id)).status).to.equal(200)
       const response = await setImage(second.id)
       expect(response.status, JSON.stringify(response.data)).to.equal(200)
+      expect((await download(response.data.data.thumbnails[0].path)).status).to.equal(200)
       expect(await row(first.id)).to.equal(undefined)
       expect(await service.storage.stat(path)).to.equal(null)
 

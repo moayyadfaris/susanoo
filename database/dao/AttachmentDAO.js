@@ -26,6 +26,7 @@ const LINK_EXPIRES_IN = 60 * 60 // seconds
 // Symbols, so that Objection never treats the links as columns
 const url = Symbol('url')
 const downloadUrl = Symbol('downloadUrl')
+const thumbnailUrls = Symbol('thumbnailUrls')
 
 class AttachmentDAO extends BaseDAO {
   static get tableName() {
@@ -54,6 +55,12 @@ class AttachmentDAO extends BaseDAO {
       s3Config.client.signedUrl(this.path, { expiresIn: LINK_EXPIRES_IN }),
       s3Config.client.signedUrl(this.path, { expiresIn: LINK_EXPIRES_IN, downloadAs: this.originalName || 'file' })
     ])
+    this[thumbnailUrls] = await Promise.all((this.metadata?.thumbnails || []).map(({ size }) =>
+      s3Config.client.signedUrl(AttachmentDAO.thumbnailKey(this.path, size), { expiresIn: LINK_EXPIRES_IN })))
+  }
+
+  static thumbnailKey(path, size) {
+    return `thumbnails/${path.replace(/\.\w+$/, '')}-${size}.webp`
   }
 
   /** Temporary link to the file */
@@ -73,6 +80,11 @@ class AttachmentDAO extends BaseDAO {
   /** The link of an attachment, or of its JSON form */
   static urlOf(attachment) {
     return attachment instanceof AttachmentDAO ? attachment.fullPath() : attachment.url || null
+  }
+
+  /** The thumbnails of an attachment, or of its JSON form */
+  static thumbnailsOf(attachment) {
+    return attachment instanceof AttachmentDAO ? attachment.thumbnails() : attachment.thumbnails || []
   }
 
   /**
@@ -100,33 +112,28 @@ class AttachmentDAO extends BaseDAO {
   }
 
   /**
-   * Get available thumbnails for images and videos
+   * Get available thumbnails: temporary links for images, created when the upload was completed.
+   * Those of videos are created by an external process
    * @returns {Array} List of available thumbnails
    */
   thumbnails() {
-    const imageSizes = s3Config.thumbnailSizes || []
     const videoSizes = s3Config.videoStreamTypes || []
-    const pathParts = this.path.split('.')
     
     if (s3Config.videoMimeTypes && s3Config.videoMimeTypes.includes(this.mimeType)) {
-      // Video thumbnails
+      const pathParts = this.path.split('.')
       return videoSizes.map(resolution => ({
         resolution,
         path: `${s3Config.baseUrl}thumbnails/${pathParts[0]}/${resolution}-00001.png`,
         type: 'video-thumbnail',
         size: resolution
       }))
-    } else if (this.mimeType.startsWith('image/')) {
-      // Image thumbnails
-      return imageSizes.map(size => ({
-        size,
-        path: `${s3Config.baseUrl}thumbnails/${pathParts[0]}-${size}.${pathParts[1]}`,
-        type: 'image-thumbnail',
-        dimensions: this.parseDimensions(size)
-      }))
     }
-    
-    return []
+
+    const links = this[thumbnailUrls] || []
+    return links.map((path, index) => {
+      const { size, width, height } = this.metadata.thumbnails[index]
+      return { size, path, type: 'image-thumbnail', dimensions: { width, height } }
+    })
   }
 
   /**
@@ -704,18 +711,6 @@ class AttachmentDAO extends BaseDAO {
       '2160p': '4K'
     }
     return qualityMap[resolution] || resolution
-  }
-
-  parseDimensions(sizeString) {
-    // Parse dimension strings like "300x200" into { width: 300, height: 200 }
-    const match = sizeString.match(/(\d+)x(\d+)/)
-    if (match) {
-      return {
-        width: parseInt(match[1]),
-        height: parseInt(match[2])
-      }
-    }
-    return { width: null, height: null }
   }
 }
 
