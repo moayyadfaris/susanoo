@@ -2,7 +2,7 @@
  * StoryService - Enterprise story management service layer
  *
  * Consolidates all business logic related to stories, including:
- * - Listing, searching, and filtering stories with caching
+ * - Listing, searching, and filtering stories
  * - Retrieving story details with permission and relation handling
  * - Creating stories with tag/attachment orchestration
  * - Updating stories with optimistic locking and validation
@@ -53,15 +53,6 @@ class StoryService extends BaseService {
         defaultOrder: { field: 'createdAt', direction: 'desc' },
         orderableFields: ['id', 'createdAt', 'updatedAt', 'title', 'status', 'priority', 'toTime', 'fromTime']
       },
-      caching: {
-        enabled: true,
-        ttl: 300, // 5 min
-        bypassWhen: {
-          includeStats: true,
-          searchTerm: true,
-          largeLimit: 50
-        }
-      },
       security: {
         restrictedTypes: ['REPORT', 'INTERNAL'],
         restrictedStatuses: ['PUBLISHED', 'APPROVED']
@@ -71,7 +62,7 @@ class StoryService extends BaseService {
   }
 
   /**
-   * List stories with comprehensive filtering and caching
+   * List stories with comprehensive filtering
    * @param {Object} query - Sanitized query params
    * @param {Object} context - Operation context (currentUser, requestId, ip, userAgent)
    * @returns {Promise<Object>} Story list result
@@ -88,22 +79,6 @@ class StoryService extends BaseService {
       }
 
       const normalizedQuery = this.normalizeListQuery(query)
-      const bypassCache = this.shouldBypassCache(normalizedQuery)
-      const cacheKey = bypassCache ? null : this.generateCacheKey(normalizedQuery, currentUser)
-
-      if (!bypassCache && cacheKey) {
-        const cached = await this.getCachedResult(cacheKey)
-        if (cached) {
-          return {
-            ...cached,
-            meta: {
-              ...cached.meta,
-              cached: true
-            }
-          }
-        }
-      }
-
       const userDAO = this.getDependency('userDAO')
       const user = await userDAO.baseGetById(currentUser.id)
       if (!user) {
@@ -124,10 +99,6 @@ class StoryService extends BaseService {
       const transformed = this.transformStories(data, user, normalizedQuery)
       const response = this.buildListResponse(transformed, queryParams)
       response.meta.queryTime = `${queryTime.toFixed(2)}ms`
-
-      if (!bypassCache && cacheKey && transformed.results.length > 0) {
-        await this.cacheResult(cacheKey, response)
-      }
 
       return response
     }, {
@@ -242,7 +213,6 @@ class StoryService extends BaseService {
         }
 
         await this.postCreationProcessing(createdStory, currentUser)
-        await this.clearRelatedCaches(currentUser.id, createdStory.type, createdStory.status)
 
         this.emit('story:created', {
           storyId: createdStory.id,
@@ -334,7 +304,6 @@ class StoryService extends BaseService {
         }
 
         await this.postUpdateProcessing(existingStory, updatedStory, currentUser)
-        await this.clearRelatedCaches(currentUser.id, updatedStory.type, updatedStory.status)
 
         this.emit('story:updated', {
           storyId: updatedStory.id,
@@ -426,7 +395,6 @@ class StoryService extends BaseService {
         }
 
         await this.postDeletionProcessing(story, currentUser, query)
-        await this.clearRelatedCaches(currentUser.id, story.type, story.status)
 
         this.emit('story:deleted', {
           storyId: story.id,
@@ -482,7 +450,6 @@ class StoryService extends BaseService {
       if (!normalized.term.length) delete normalized.term
     }
 
-    normalized.noCache = StoryUtils.parseBoolean(normalized.noCache)
     normalized.includeAll = StoryUtils.parseBoolean(normalized.includeAll)
 
     StoryUtils.enforceDateRange(normalized.dateFrom, normalized.dateTo)
@@ -635,50 +602,6 @@ class StoryService extends BaseService {
     })
 
     return `[${relations.filter(Boolean).join(', ')}]`
-  }
-
-  async getCachedResult(cacheKey) {
-    if (!cacheKey || !this.dependencies.has('redisClient')) return null
-    try {
-      const redis = this.getDependency('redisClient')
-      const cached = await redis.getKey(cacheKey)
-      if (cached) {
-        return JSON.parse(cached)
-      }
-    } catch (error) {
-      this.logger.warn('StoryService cache retrieval failed', { cacheKey, error: error.message })
-    }
-    return null
-  }
-
-  async cacheResult(cacheKey, result) {
-    if (!cacheKey || !this.dependencies.has('redisClient')) return
-    try {
-      const redis = this.getDependency('redisClient')
-      await redis.setKey(cacheKey, JSON.stringify(result), this.config.caching.ttl)
-    } catch (error) {
-      this.logger.warn('StoryService cache store failed', { cacheKey, error: error.message })
-    }
-  }
-
-  shouldBypassCache(query) {
-    if (!this.dependencies.has('redisClient') || !this.config.caching.enabled) return true
-    if (query.noCache) return true
-    if (query.term && this.config.caching.bypassWhen.searchTerm) return true
-    if (query.include && query.include.includes('stats') && this.config.caching.bypassWhen.includeStats) return true
-    if (query.limit > this.config.caching.bypassWhen.largeLimit) return true
-    return false
-  }
-
-  generateCacheKey(query, user) {
-    const keyData = StoryUtils.sortObject({
-      ...query,
-      userId: user.id,
-      userRole: user.role
-    })
-    delete keyData.noCache
-    const keyString = JSON.stringify(keyData)
-    return `stories:list:${Buffer.from(keyString).toString('base64').slice(0, 50)}`
   }
 
   buildIncludeOptions(query, currentUser) {
@@ -1271,18 +1194,6 @@ class StoryService extends BaseService {
   // story. The linked records themselves are kept: other stories can use them too.
   async performPermanentDeletion(story, transaction) {
     await this.getDependency('storyDAO').query(transaction).deleteById(story.id)
-  }
-
-  async clearRelatedCaches(userId, type, status) {
-    try {
-      this.logger.debug('Related story caches cleared', {
-        userId,
-        type,
-        status
-      })
-    } catch (error) {
-      this.logger.warn('Cache clearing failed', { error: error.message })
-    }
   }
 }
 

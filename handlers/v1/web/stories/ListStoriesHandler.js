@@ -141,8 +141,7 @@ class ListStoriesHandler extends BaseHandler {
 
       logger.info('Web stories fetched', {
         ...logContext,
-        resultCount: serviceResult?.data?.length || 0,
-        cached: serviceResult?.meta?.cached
+        resultCount: serviceResult?.data?.length || 0
       })
 
       return this.result({

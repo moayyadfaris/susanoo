@@ -9,15 +9,15 @@ const { getStoryService } = require('services')
  * ListStoriesHandler – Transport wrapper around StoryService.listStories.
  *
  * ### Features
- * - Delegates filtering, permissions, caching, and data shaping to StoryService
+ * - Delegates filtering, permissions, and data shaping to StoryService
  * - Validates and documents accepted query parameters in-line
- * - Emits structured logs and metrics for cache hits, latency, and result counts
+ * - Emits structured logs and metrics for latency and result counts
  *
  * ### How to use the API
  * - **Endpoint:** `GET /api/v1/stories`
- * - **Query parameters:** pagination (`page`, `limit`), sorting (`orderBy`), filters (`status`, `type`, `priority`, `countryId`, `tags`, `dateFrom`, `dateTo`), search (`term`), relation includes (`include`), cache control (`noCache`)
+ * - **Query parameters:** pagination (`page`, `limit`), sorting (`orderBy`), filters (`status`, `type`, `priority`, `countryId`, `tags`, `dateFrom`, `dateTo`), search (`term`), relation includes (`include`)
  * - **Authentication:** Bearer token; caller must hold the `stories:list` access tag
- * - **Response:** Returns sanitized stories array plus pagination metadata (`pagination`) and performance hints (`meta.cached`, `meta.orderBy`, etc.)
+ * - **Response:** Returns sanitized stories array plus pagination metadata (`pagination`) and details about the query (`meta.orderBy`, `meta.queryTime`, etc.)
  *
  * The handler purposely remains thin so enterprise rules—rate limits, RBAC, duplicate suppression—live in StoryService.
  */
@@ -91,7 +91,7 @@ class ListStoriesHandler extends BaseHandler {
         }), { required: false }),
         noCache: new RequestRule(new Rule({
           validator: v => this.validateBooleanLike(v, 'noCache'),
-          description: 'Bypass service cache'
+          description: 'Has no effect: story lists always come from the database. Still accepted for existing clients'
         }), { required: false })
       }
     }
@@ -112,8 +112,7 @@ class ListStoriesHandler extends BaseHandler {
       })
 
       this.logRequest(req, 'success', performance.now() - startTime, {
-        resultCount: serviceResult?.data?.length || 0,
-        cached: serviceResult?.meta?.cached
+        resultCount: serviceResult?.data?.length || 0
       })
 
       const response = this.result({
@@ -167,8 +166,6 @@ class ListStoriesHandler extends BaseHandler {
 
     if (type === 'error') {
       this.logger.error('Story list request failed', logData)
-    } else if (type === 'cache_hit') {
-      this.logger.debug('Story list cache hit', logData)
     } else {
       this.logger.info('Story list request', logData)
     }

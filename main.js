@@ -270,13 +270,6 @@ async function initializeServices() {
             blacklistedToken: 86400
           }
         }
-      },
-      story: {
-        storyService: {
-          caching: {
-            ttl: 300
-          }
-        }
       }
     }
     

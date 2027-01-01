@@ -8,7 +8,6 @@ module.exports = {
   normalizeFilterValue,
   normalizeTags,
   parseOrderBy,
-  sortObject,
   sanitizeTextFields,
   enforceDateRange
 }
@@ -104,27 +103,6 @@ function parseOrderBy (value, config) {
   }
 
   return parsed
-}
-
-function sortObject (value) {
-  if (Array.isArray(value)) {
-    return value.map(item => sortObject(item)).sort((a, b) => {
-      const aStr = JSON.stringify(a)
-      const bStr = JSON.stringify(b)
-      if (aStr < bStr) return -1
-      if (aStr > bStr) return 1
-      return 0
-    })
-  }
-
-  if (value && typeof value === 'object') {
-    return Object.keys(value).sort().reduce((acc, key) => {
-      acc[key] = sortObject(value[key])
-      return acc
-    }, {})
-  }
-
-  return value
 }
 
 function sanitizeTextFields (payload = {}, fields = []) {

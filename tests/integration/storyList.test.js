@@ -9,7 +9,7 @@ const API = `http://127.0.0.1:${TEST_PORT}/api/v1`
 const PASSWORD = 'StoryList@Test123'
 const http = axios.create({ validateStatus: () => true })
 
-describe('Story lists', function () {
+describe('Listing and creating stories', function () {
   this.timeout(60000)
 
   const suffix = Date.now()
@@ -79,18 +79,26 @@ describe('Story lists', function () {
     expect(await list(user, { limit: 1, page: 2 })).to.deep.equal([story])
   })
 
+  it('always shows the current stories', async () => {
+    const user = await createUser()
+    const first = await create(user, { title: 'The first story', type: 'STORY' })
+    expect(await list(user)).to.deep.equal([first])
+    const second = await create(user, { title: 'The second story', type: 'STORY' })
+    expect(await list(user)).to.deep.equal([first, second])
+    expect(await list(user, { noCache: true })).to.deep.equal([first, second])
+  })
+
   it('filters by tags', async () => {
     const user = await createUser()
     const both = await create(user, { title: 'Both tags', type: 'STORY', tags: ['sport', 'أخبار'] })
     const sport = await createReport(user, { title: 'One tag', tags: ['Sport'] })
     await create(user, { title: 'No tags', type: 'STORY' })
-    const noCache = true
-    expect(await list(user, { noCache, tags: 'sport' })).to.deep.equal([both, sport])
-    expect(await list(user, { noCache, tags: 'SPORT,أخبار' })).to.deep.equal([both, sport])
-    expect(await list(user, { noCache, tags: 'أخبار' })).to.deep.equal([both])
-    expect(await list(user, { noCache, tags: 'sport', type: 'REPORT' })).to.deep.equal([sport])
-    expect(await list(user, { noCache, tags: 'unknown' })).to.deep.equal([])
-    expect((await get(user, { noCache, tags: 'sport', limit: 1 })).data.pagination.total).to.equal(2)
+    expect(await list(user, { tags: 'sport' })).to.deep.equal([both, sport])
+    expect(await list(user, { tags: 'SPORT,أخبار' })).to.deep.equal([both, sport])
+    expect(await list(user, { tags: 'أخبار' })).to.deep.equal([both])
+    expect(await list(user, { tags: 'sport', type: 'REPORT' })).to.deep.equal([sport])
+    expect(await list(user, { tags: 'unknown' })).to.deep.equal([])
+    expect((await get(user, { tags: 'sport', limit: 1 })).data.pagination.total).to.equal(2)
     expect((await get(user, { tags: 'two words' })).status).to.equal(400)
   })
 
@@ -108,5 +116,12 @@ describe('Story lists', function () {
     expect(await list(editor, { type: 'REPORT' }, '/web')).to.deep.equal([ofEditor])
     expect(await list(editor, { type: 'STORY' }, '/web')).to.have.lengthOf(2)
     expect((await get(editor, { type: 'OTHER' }, '/web')).status).to.equal(400)
+  })
+
+  it('limits how many stories a user can create', async () => {
+    const user = await createUser()
+    for (let n = 1; n <= 10; n++) await create(user, { title: `Story number ${n}`, type: 'STORY' })
+    expect((await post(user, { title: 'One too many', type: 'STORY' })).status).to.equal(429)
+    expect(await list(user)).to.have.lengthOf(10)
   })
 })
