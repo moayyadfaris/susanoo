@@ -178,12 +178,28 @@ A completed attachment can be used in stories (`attachments: [id]`) or as profil
 - Files are private. Responses contain links that work for one hour; load the story or profile again for a new one.
 - Allowed types and sizes: `ALLOWED_MIME_TYPES`, `MAX_FILE_SIZE`, `MAX_IMAGE_SIZE`, `MAX_VIDEO_SIZE`. Types whose content cannot be verified (see `services/attachments/fileContent.js`) are refused even when listed.
 - JPEG, PNG, GIF and WebP images are saved again without hidden data: location, camera, dates and comments. Photos are turned upright, and `size` becomes the size of the new file. Videos, documents and BMP images are stored as they are.
-- `thumbnails` contains links to WebP versions that fit into each of `ALLOWED_THUMBNAIL_SIZES`. Images uploaded before this feature have none, and keep their hidden data.
+- `thumbnails` contains links to WebP versions that fit into each of `ALLOWED_THUMBNAIL_SIZES`. Images uploaded before this feature have none until they are cleaned (see below).
 - Damaged images, and images of more than 60 megapixels (25 for WebP), are refused. Each process handles one image at a time and needs up to about 700 MB for the largest ones.
 - Uploads that are not completed within a day are deleted.
 - The S3 credentials need `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the bucket's objects, and `s3:ListBucket` on the bucket (without it S3 answers 403 instead of 404 for a missing file).
 - For uploads from a browser, add a CORS rule to the bucket that allows `POST` and `GET` from your site's origin.
 - Set `S3_ENDPOINT` to use an S3-compatible server such as MinIO.
+
+### Cleaning Old Images
+
+Images uploaded before image processing existed can contain hidden data such as the location, have no thumbnails, and may be publicly readable. This command processes them like new uploads:
+
+```bash
+npm run images:clean               # only reports what would change
+npm run images:clean -- --apply    # replaces the images
+```
+
+- **The originals are replaced and cannot be restored.** Back up the bucket first if you may need them.
+- Images that are damaged, too large, missing or of another type are listed and not changed.
+- It can be stopped and started again: finished images are skipped. The exit code is 1 when storage or the database failed for some images; run it again for those.
+- It needs up to about 700 MB of memory, and both modes download every old image.
+- If bucket versioning is on, S3 keeps the original files as old versions. Delete those separately.
+- Only images are replaced. Old videos, documents and thumbnails made by earlier versions stay as they are; turn on S3 Block Public Access to make them private.
 
 ---
 

@@ -38,16 +38,22 @@ const isSupportedType = type => Object.hasOwn(EXTENSIONS, normalizeType(type))
 
 const extensionFor = type => EXTENSIONS[normalizeType(type)]
 
+/** The type that the content of a file (or its start) shows, if it can be recognised */
+async function detectType (content) {
+  const { fileTypeFromBuffer } = await import('file-type')
+  const detected = await fileTypeFromBuffer(content)
+  return detected && normalizeType(detected.mime)
+}
+
 /** Whether the start of a file is what its declared type promises */
 async function matchesDeclaredType (start, declaredType) {
   const type = normalizeType(declaredType)
-  const { fileTypeFromBuffer } = await import('file-type')
-  const detected = await fileTypeFromBuffer(start)
+  const detected = await detectType(start)
 
   if (!detected) return TEXT_TYPES.includes(type) && !start.includes(0)
   // Office files are ZIP archives; the part that tells them apart can be beyond the start
-  if (detected.mime === 'application/zip') return type.startsWith('application/vnd.openxmlformats-officedocument.')
-  return normalizeType(detected.mime) === type
+  if (detected === 'application/zip') return type.startsWith('application/vnd.openxmlformats-officedocument.')
+  return detected === type
 }
 
-module.exports = { SNIFF_BYTES, extensionFor, isSupportedType, matchesDeclaredType, normalizeType }
+module.exports = { SNIFF_BYTES, detectType, extensionFor, isSupportedType, matchesDeclaredType, normalizeType }

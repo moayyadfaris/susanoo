@@ -69,4 +69,10 @@ async function processImage (file, mimeType, sizes) {
   }
 }
 
-module.exports = { InvalidImageError, isProcessable, processImage, takeTurn }
+/** Whether an image that can be read contains metadata such as location, camera, dates or comments */
+async function hasHiddenData (file) {
+  const { exif, xmp, iptc, comments } = await sharp(file, { limitInputPixels: false }).metadata()
+  return Boolean(exif || xmp || iptc || comments?.length)
+}
+
+module.exports = { InvalidImageError, hasHiddenData, isProcessable, processImage, takeTurn }

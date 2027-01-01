@@ -48,6 +48,9 @@ async function startFakeS3 () {
       return [204]
     }
 
+    // Every bucket exists
+    if (req.method === 'HEAD' && /^\/[^/]+\/?$/.test(path)) return [200]
+
     const object = objects.get(path)
     if (!object) return [404]
     if (req.headers['if-match'] && req.headers['if-match'] !== object.etag) return [412]

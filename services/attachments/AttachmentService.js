@@ -151,16 +151,18 @@ class AttachmentService extends BaseService {
       return { problem: 'The image is damaged or has too many pixels' }
     }
 
-    const { data, width, height, thumbnails } = image
-    await Promise.all([
-      this.storage.write(path, data, mimeType),
-      ...thumbnails.map(thumbnail => this.storage.write(thumbnailKey(path, thumbnail.size), thumbnail.data, 'image/webp'))
-    ])
+    return { changes: await this.writeImage(path, mimeType, image) }
+  }
+
+  /** Stores a processed image with its thumbnails, and returns what to save in the database */
+  async writeImage (path, mimeType, { data, width, height, thumbnails }) {
+    // The image last: when a thumbnail fails, an image that is being replaced stays as it was
+    await Promise.all(thumbnails.map(thumbnail =>
+      this.storage.write(thumbnailKey(path, thumbnail.size), thumbnail.data, 'image/webp')))
+    await this.storage.write(path, data, mimeType)
     return {
-      changes: {
-        size: data.length,
-        metadata: { width, height, thumbnails: thumbnails.map(({ size, width, height }) => ({ size, width, height })) }
-      }
+      size: data.length,
+      metadata: { width, height, thumbnails: thumbnails.map(({ size, width, height }) => ({ size, width, height })) }
     }
   }
 
@@ -224,5 +226,7 @@ class AttachmentService extends BaseService {
     }
   }
 }
+
+AttachmentService.UNFINISHED = UNFINISHED
 
 module.exports = AttachmentService
