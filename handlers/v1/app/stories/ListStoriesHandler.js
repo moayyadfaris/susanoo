@@ -228,9 +228,6 @@ class ListStoriesHandler extends BaseHandler {
     if (trimmed.length < 2 || trimmed.length > 100) {
       return 'Search term must be between 2 and 100 characters'
     }
-    if (!/^[\w\s\-.,!?()]+$/.test(trimmed)) {
-      return 'Search term contains invalid characters'
-    }
     return true
   }
 

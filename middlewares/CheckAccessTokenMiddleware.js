@@ -348,7 +348,6 @@ class CheckAccessTokenMiddleware extends BaseMiddleware {
     
     try {
       const tokenData = await jwtHelper.verify(token, SECRET)
-      console.log(tokenData) // --- IGNORE ---
       // Additional validation
       if (this.config.enforceStrictValidation) {
         this.performStrictTokenValidation(tokenData)

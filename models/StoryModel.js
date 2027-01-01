@@ -2,6 +2,7 @@ const joi = require('joi')
 const { BaseModel, Rule } = require('backend-core')
 const UserModel = require('./UserModel')
 const { storyType, storyStatus } = require('config')
+const { PLAIN_TEXT, TAG } = require('../util/textPatterns')
 
 const storyTypeList = Object.values(storyType)
 const storyStatusList = ['SUBMITTED', 'DRAFT', 'IN_PROGRESS', 'ARCHIVED', 'PUBLISHED', 'APPROVED', 'ASSIGNED', 'PENDING', 'FOR_REVIEW_SE', 'EXPIRED', 'DELETED']
@@ -126,13 +127,13 @@ const schema = {
   title: new Rule({
     validator: v => {
       try {
-        joi.assert(v, joi.string().trim().min(3).max(500).pattern(/^[\w\s\-.,!?()]+$/))
+        joi.assert(v, joi.string().trim().min(3).max(500).pattern(PLAIN_TEXT))
       } catch (e) { 
         return `Title validation failed: ${e.message}` 
       }
       return true
     },
-    description: 'Story title: string, 3-500 characters, alphanumeric with basic punctuation'
+    description: 'Story title: string, 3-500 characters in any language'
   }),
 
   details: new Rule({
@@ -264,7 +265,7 @@ const schema = {
       try {
         joi.assert(v, joi.array().items(
           joi.alternatives().try(
-            joi.string().trim().min(2).max(50).pattern(/^[a-zA-Z0-9\-_]+$/),
+            joi.string().trim().min(2).max(50).pattern(TAG),
             joi.number().integer().min(0)
           )
         ).max(10))
@@ -273,7 +274,7 @@ const schema = {
       }
       return true
     },
-    description: 'Tags: array of identifiers or strings, max 10 items, normalized to lowercase alphanumeric with hyphen/underscore'
+    description: 'Tags: array of identifiers or strings, max 10 items, letters and digits of any language with hyphen/underscore, normalized to lowercase'
   }),
 
   attachments: new Rule({

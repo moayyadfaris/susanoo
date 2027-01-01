@@ -1,4 +1,5 @@
 const { ErrorWrapper } = require('backend-core')
+const { TAG } = require('../../util/textPatterns')
 
 module.exports = {
   parseBoolean,
@@ -64,7 +65,7 @@ function normalizeFilterValue (value) {
 function normalizeTags (value) {
   const tags = normalizeToArray(value)
     .map(tag => (tag !== undefined && tag !== null ? String(tag) : '').toLowerCase())
-    .filter(tag => tag.length >= 2 && tag.length <= 50 && /^[a-z0-9\-_]+$/.test(tag))
+    .filter(tag => tag.length >= 2 && tag.length <= 50 && TAG.test(tag))
     .slice(0, 10)
 
   return Array.from(new Set(tags))

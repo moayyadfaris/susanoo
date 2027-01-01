@@ -8,6 +8,7 @@ const { makePasswordHashHelper, makeEmailConfirmTokenHelper, makeResetPasswordTo
 const validator = require('validator')
 const config = require('config')
 const crypto = require('crypto')
+const { PERSON_NAME } = require('../../util/textPatterns')
 
 const { notificationType } = config
 const roles = config.roles || {}
@@ -905,7 +906,7 @@ class UserService extends BaseService {
     if (!this.validateName(body.name)) {
       throw new ErrorWrapper({
         ...errorCodes.VALIDATION,
-        message: 'Name must be 2-50 characters and contain only letters and spaces',
+        message: 'Name must be 2-50 characters and contain only letters, spaces, hyphens, apostrophes and periods',
         layer: 'UserService.performPreValidation'
       })
     }
@@ -1426,8 +1427,7 @@ class UserService extends BaseService {
     if (typeof name !== 'string') return false
     const trimmed = name.trim()
     if (trimmed.length < 2 || trimmed.length > 50) return false
-    const nameRegex = /^[a-zA-Z\s\-']+$/
-    return nameRegex.test(trimmed)
+    return PERSON_NAME.test(trimmed)
   }
 
   async generateUniqueReferralCode(logContext) {

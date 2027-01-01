@@ -96,8 +96,7 @@ class RefreshTokensHandler extends BaseHandler {
         throw new ErrorWrapper({
           ...errorCodes.SERVER,
           message: 'Token refresh service returned unexpected response',
-          layer: 'RefreshTokensHandler.run',
-          meta: { serviceResult }
+          layer: 'RefreshTokensHandler.run'
         })
       }
 
@@ -105,8 +104,7 @@ class RefreshTokensHandler extends BaseHandler {
         throw new ErrorWrapper({
           ...errorCodes.SERVER,
           message: 'Token refresh failed',
-          layer: 'RefreshTokensHandler.run',
-          meta: { serviceResult }
+          layer: 'RefreshTokensHandler.run'
         })
       }
 

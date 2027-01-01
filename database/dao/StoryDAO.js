@@ -751,12 +751,15 @@ class StoryDAO extends BaseDAO {
       if (term) {
         query.where(builder => {
           if (isNaN(term)) {
-            query.joinRelated('[tags, owner]')
+            const pattern = `%${term.toLowerCase()}%`
             builder
-              .whereRaw('LOWER(stories.title) LIKE ?', `%${term.toLowerCase()}%`)
-              .orWhereRaw('LOWER(stories.details) LIKE ?', `%${term.toLowerCase()}%`)
-              .orWhereRaw('LOWER(tags.name) LIKE ?', `%${term.toLowerCase()}%`)
-              .orWhereRaw('LOWER(owner.name) LIKE ?', `%${term.toLowerCase()}%`)
+              .whereRaw('LOWER(stories.title) LIKE ?', pattern)
+              .orWhereRaw('LOWER(stories.details) LIKE ?', pattern)
+              .orWhereExists(this.relatedQuery('tags').whereRaw('LOWER(tags.name) LIKE ?', pattern))
+              .orWhereExists(this.knex()('users')
+                .whereRaw('users.id = stories."userId"')
+                .whereNull('users.deletedAt')
+                .whereRaw('LOWER(users.name) LIKE ?', pattern))
           } else {
             builder.where('stories.id', term)
           }
