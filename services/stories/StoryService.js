@@ -497,6 +497,7 @@ class StoryService extends BaseService {
       orderBy: query.orderBy,
       filter: {},
       filterIn: {},
+      tags: query.tags,
       term: query.term
     }
 

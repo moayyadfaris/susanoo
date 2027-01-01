@@ -733,6 +733,7 @@ class StoryDAO extends BaseDAO {
       filter = {}, 
       filterIn = {}, 
       orderBy = { field: 'createdAt', direction: 'desc' }, 
+      tags = [],
       term 
     } = params
 
@@ -746,6 +747,11 @@ class StoryDAO extends BaseDAO {
       this.applyQueryFilters(query, filter)
       this.applyQueryWhereIn(query, filterIn)
       query.whereNull('deletedAt')
+
+      // Stories with at least one of the tags (given in lower case)
+      if (tags.length) {
+        query.whereExists(this.relatedQuery('tags').whereIn(this.raw('LOWER(tags.name)'), tags))
+      }
       
       // Enhanced search
       if (term) {

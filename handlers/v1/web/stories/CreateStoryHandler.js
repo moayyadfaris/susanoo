@@ -37,7 +37,7 @@ class CreateStoryHandler extends BaseHandler {
         type: new RequestRule(new Rule({
           validator: value => {
             if (value === undefined || value === null) return true
-            return Object.values(storyType).some(({ type }) => type === value) ||
+            return Object.values(storyType).includes(value) ||
               'Invalid story type supplied'
           },
           description: 'Story type enum; defaults to STORY if omitted'
@@ -77,7 +77,7 @@ class CreateStoryHandler extends BaseHandler {
     try {
       const payload = {
         ...ctx.body,
-        type: ctx.body.type || storyType.story.type
+        type: ctx.body.type || storyType.story
       }
 
       const createdStory = await storyService.createStory(payload, {

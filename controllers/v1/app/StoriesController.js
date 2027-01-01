@@ -113,7 +113,7 @@ class StoriesController extends BaseController {
      *           type: array
      *           items:
      *             type: string
-     *         description: Filter by tags (comma-separated)
+     *         description: Only stories with at least one of these tags (comma-separated)
      *       - in: query
      *         name: dateFrom
      *         schema:

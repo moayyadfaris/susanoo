@@ -28,7 +28,7 @@ class ListStoriesHandler extends BaseHandler {
 
   static get validationRules() {
     const ORDERABLE_FIELDS = ['id', 'createdAt', 'updatedAt', 'toTime']
-    const STORY_TYPES = Object.values(storyType).map(({ type }) => type)
+    const STORY_TYPES = Object.values(storyType)
     const INCLUDE_RELATIONS = ['tags', 'owner', 'country', 'attachments', 'categories', 'editor', 'stats']
 
     return {

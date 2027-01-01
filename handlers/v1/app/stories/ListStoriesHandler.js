@@ -1,6 +1,7 @@
 const BaseHandler = require('handlers/BaseHandler')
 const { RequestRule, Rule } = require('backend-core')
 const joi = require('joi')
+const { TAG } = require('util/textPatterns')
 const { performance } = require('perf_hooks')
 const { getStoryService } = require('services')
 
@@ -55,7 +56,7 @@ class ListStoriesHandler extends BaseHandler {
         }), { required: false }),
         term: new RequestRule(new Rule({
           validator: v => this.validateTerm(v),
-          description: 'Search term: 2-100 characters, alphanumeric with basic punctuation'
+          description: 'Search term: 2-100 characters'
         }), { required: false }),
         countryId: new RequestRule(new Rule({
           validator: v => this.validateNumericParam(v, { min: 1, name: 'Country ID' }),
@@ -82,7 +83,7 @@ class ListStoriesHandler extends BaseHandler {
         }), { required: false }),
         tags: new RequestRule(new Rule({
           validator: v => this.validateTags(v),
-          description: 'Tag filters: comma-separated string or array, max 10 tags'
+          description: 'Tag filters: comma-separated string or array, max 10 tags; finds stories with at least one of them'
         }), { required: false }),
         include: new RequestRule(new Rule({
           validator: v => this.validateIncludes(v, ['tags', 'owner', 'country', 'attachments', 'categories', 'editor', 'stats']),
@@ -244,7 +245,7 @@ class ListStoriesHandler extends BaseHandler {
     if (value === undefined || value === null || value === '') return true
     try {
       const tags = Array.isArray(value) ? value : value.toString().split(',').map(tag => tag.trim())
-      joi.assert(tags, joi.array().items(joi.string().trim().min(2).max(50)).max(10))
+      joi.assert(tags, joi.array().items(joi.string().trim().min(2).max(50).pattern(TAG)).max(10))
       return true
     } catch (error) {
       return `Tags validation failed: ${error.message}`
