@@ -26,6 +26,16 @@ const logger = require('../../../util/logger')
  */
 class SessionCacheService {
   /**
+   * Store the sessions of a user until the last one ends. Removing them earlier would log the user out.
+   * @private
+   */
+  static async saveSessions(key, sessions) {
+    const lastEnd = Math.max(...sessions.map(session => Number(session.expiredAt) || 0))
+    const ttl = Math.max(1, Math.ceil((lastEnd - Date.now()) / 1000))
+    await redisClient.setKey(key, sessions, { ttl })
+  }
+
+  /**
    * Clear all sessions for a specific user
    * @param {string} userId - User ID
    * @param {Object} logContext - Logging context
@@ -109,7 +119,7 @@ class SessionCacheService {
         await redisClient.removeKey(key)
       } else {
         // Update with filtered sessions
-        await redisClient.setKey(key, filtered, sessionConfig.redis.defaultTTL)
+        await this.saveSessions(key, filtered)
       }
       
       logger.debug('Successfully removed specific session from Redis cache', {
@@ -163,13 +173,13 @@ class SessionCacheService {
           existingType: typeof existing
         })
         // Reset with new session only
-        await redisClient.setKey(key, [sessionData], sessionConfig.redis.defaultTTL)
+        await this.saveSessions(key, [sessionData])
         return { success: true, added: 1, total: 1, reset: true }
       }
       
       // Add new session
       existing.push(sessionData)
-      await redisClient.setKey(key, existing, sessionConfig.redis.defaultTTL)
+      await this.saveSessions(key, existing)
       
       logger.debug('Successfully added session to Redis cache', {
         ...logContext,
@@ -257,7 +267,7 @@ class SessionCacheService {
       
       if (!Array.isArray(existing)) {
         // If cache is corrupted, just add the session
-        await redisClient.setKey(key, [sessionData], sessionConfig.redis.defaultTTL)
+        await this.saveSessions(key, [sessionData])
         return { success: true, updated: 1, total: 1, reset: true }
       }
       
@@ -268,7 +278,7 @@ class SessionCacheService {
       
       if (sessionIndex !== -1) {
         existing[sessionIndex] = sessionData
-        await redisClient.setKey(key, existing, sessionConfig.redis.defaultTTL)
+        await this.saveSessions(key, existing)
         
         logger.debug('Successfully updated session in Redis cache', {
           ...logContext,
@@ -281,7 +291,7 @@ class SessionCacheService {
       } else {
         // Session not found, add it
         existing.push(sessionData)
-        await redisClient.setKey(key, existing, sessionConfig.redis.defaultTTL)
+        await this.saveSessions(key, existing)
         
         return { success: true, added: 1, total: existing.length }
       }
@@ -324,7 +334,7 @@ class SessionCacheService {
         if (active.length === 0) {
           await redisClient.removeKey(key)
         } else {
-          await redisClient.setKey(key, active, sessionConfig.redis.defaultTTL)
+          await this.saveSessions(key, active)
         }
         
         logger.debug('Cleaned up expired sessions from Redis cache', {
@@ -362,8 +372,7 @@ class SessionCacheService {
     return {
       available: this.isAvailable(),
       redisClient: !!redisClient,
-      sessionConfig: !!sessionConfig?.redis?.userSessionsKey,
-      defaultTTL: sessionConfig?.redis?.defaultTTL || 'unknown'
+      sessionConfig: !!sessionConfig?.redis?.userSessionsKey
     }
   }
 }

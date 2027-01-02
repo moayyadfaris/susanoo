@@ -302,7 +302,7 @@ class CacheMiddleware extends BaseMiddleware {
       this.cacheMetadata.set(`meta:${cacheKey}`, metadata)
       
       // Store in Redis
-      await redisClient.setKey(cacheKey, data, finalTTL)
+      await redisClient.setKey(cacheKey, data, { ttl: finalTTL })
       
       return true
     } catch (error) {

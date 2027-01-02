@@ -948,12 +948,13 @@ class StoryService extends BaseService {
 
     try {
       const redis = this.getDependency('redisClient')
-      const rateKey = `story_create_rate:${currentUser.id}`
-      const currentCountRaw = await redis.getKey(rateKey)
-      const currentCount = parseInt(currentCountRaw || '0', 10)
+      const hour = Math.floor(Date.now() / 3600000)
+      const rateKey = `story_create_rate:${currentUser.id}:${hour}`
+      const currentCount = await redis.incr(rateKey)
+      await redis.expire(rateKey, 3600)
       const maxCreationsPerHour = currentUser.role === roles.superadmin ? 100 : 10
 
-      if (currentCount >= maxCreationsPerHour) {
+      if (currentCount > maxCreationsPerHour) {
         this.emit('story:rate_limited', {
           userId: currentUser.id,
           currentCount,
@@ -965,8 +966,6 @@ class StoryService extends BaseService {
           statusCode: 429
         })
       }
-
-      await redis.setKey(rateKey, currentCount + 1, 3600)
     } catch (error) {
       if (error instanceof ErrorWrapper) {
         throw error

@@ -1,5 +1,4 @@
 const BaseHandler = require('handlers/BaseHandler')
-const { redisClient } = require('handlers/RootProvider')
 const { getInterestService } = require('services')
 
 /**
@@ -22,7 +21,7 @@ class ListInterestsHandler extends BaseHandler {
     const interestService = getInterestService()
     const listResult = await interestService.listInterests(req.query || {})
 
-    const response = this.result({
+    return this.result({
       data: listResult.results,
       headers: { 'X-Total-Count': listResult.total },
       meta: {
@@ -34,9 +33,6 @@ class ListInterestsHandler extends BaseHandler {
         }
       }
     })
-
-    redisClient.setKey(req.originalUrl, response)
-    return response
   }
 }
 

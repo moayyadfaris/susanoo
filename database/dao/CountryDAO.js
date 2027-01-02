@@ -229,7 +229,7 @@ class CountryDAO extends BaseDAO {
       const result = await this.getAdvancedList(params)
       
       // Cache for 1 hour (countries data doesn't change often)
-      await redisClient.setKey(cacheKey, JSON.stringify(result), 3600)
+      await redisClient.setKey(cacheKey, JSON.stringify(result), { ttl: 3600 })
       
       return result
     } catch {
@@ -400,7 +400,7 @@ class CountryDAO extends BaseDAO {
       
       if (country) {
         // Cache for 24 hours
-        await redisClient.setKey(cacheKey, JSON.stringify(country), 24 * 60 * 60)
+        await redisClient.setKey(cacheKey, JSON.stringify(country), { ttl: 24 * 60 * 60 })
       }
 
       return country

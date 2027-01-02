@@ -32,7 +32,6 @@ module.exports = {
     ipSessionsKey: (ip) => `${module.exports.redis.keyPrefix}_ip_${ip.replace(/\./g, '_')}`,
     
     // TTL settings
-    defaultTTL: ms(process.env.SESSION_REDIS_TTL || '7d'), // 7 days
     shortTTL: ms(process.env.SESSION_SHORT_TTL || '1h'), // For temp sessions
     
     // Batch operation settings
@@ -123,9 +122,6 @@ module.exports = {
       limits: {
         maxSessionsPerUser: 3,
         rateLimiting: { enabled: false }
-      },
-      redis: {
-        defaultTTL: ms('1h') // Shorter TTL for tests
       },
       security: {
         anomalyDetection: { enabled: false },

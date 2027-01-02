@@ -241,10 +241,13 @@ class RedisClient extends EventEmitter {
   }
   
   /**
-   * Enhanced set operation with TTL and options
+   * Enhanced set operation with options
+   * @param {number} [options.ttl] - Seconds until the key expires; without it the key is kept forever
    */
   async setKey(key, value, options = {}) {
     assert.string(key, { required: true, notEmpty: true })
+    assert.object(options, { required: true })
+    assert.integer(options.ttl, { min: 1 })
     
     await this.ensureConnection()
     
