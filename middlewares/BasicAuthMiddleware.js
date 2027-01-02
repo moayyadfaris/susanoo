@@ -1,7 +1,6 @@
 
 const { BaseMiddleware } = require('backend-core')
 const { basicAuth, basicAuthRoutes } = require('../config')
-const { stripTrailingSlash } = require('helpers').commonHelpers
 const NodeCache = require('node-cache')
 const { performance } = require('perf_hooks')
 const crypto = require('crypto')
@@ -19,19 +18,11 @@ class BasicAuthMiddleware extends BaseMiddleware {
       deleteOnExpire: true
     })
     
-    // IP-based rate limiting
+    // Failed attempts per IP, so that trying many usernames is limited too
     this.ipRateLimit = new NodeCache({
       stdTTL: 3600, // 1 hour
       checkperiod: 300,
       maxKeys: 50000,
-      deleteOnExpire: true
-    })
-    
-    // User-based rate limiting
-    this.userRateLimit = new NodeCache({
-      stdTTL: 1800, // 30 minutes
-      checkperiod: 120,
-      maxKeys: 10000,
       deleteOnExpire: true
     })
     
@@ -59,8 +50,7 @@ class BasicAuthMiddleware extends BaseMiddleware {
     this.config = {
       maxFailedAttempts: 5,
       lockoutDuration: 900, // 15 minutes
-      maxRequestsPerIP: 100, // per hour
-      maxRequestsPerUser: 50, // per 30 minutes
+      maxFailedAttemptsPerIP: 100, // per hour
       enableBruteForceProtection: true,
       enableCredentialsCaching: true,
       enableSecurityHeaders: true,
@@ -137,7 +127,6 @@ class BasicAuthMiddleware extends BaseMiddleware {
     const cacheStats = {
       authAttempts: this.authAttempts.getStats(),
       ipRateLimit: this.ipRateLimit.getStats(),
-      userRateLimit: this.userRateLimit.getStats(),
       credentialsCache: this.credentialsCache.getStats()
     }
     
@@ -176,9 +165,9 @@ class BasicAuthMiddleware extends BaseMiddleware {
     return crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex')
   }
 
-  isRouteProtected(url) {
-    const cleanUrl = stripTrailingSlash(url)
-    return basicAuthRoutes.includes(cleanUrl) || basicAuthRoutes.some(route => cleanUrl.startsWith(route))
+  // Express ignores upper and lower case in addresses, so this must do the same
+  isRouteProtected(path) {
+    return basicAuthRoutes.some(route => path.toLowerCase().startsWith(route))
   }
 
   getRealm(url) {
@@ -194,40 +183,12 @@ class BasicAuthMiddleware extends BaseMiddleware {
     const ipKey = `ip:${clientIP}`
     const ipData = this.ipRateLimit.get(ipKey) || { count: 0, firstRequest: Date.now() }
     
-    if (ipData.count >= this.config.maxRequestsPerIP) {
+    if (ipData.count >= this.config.maxFailedAttemptsPerIP) {
       this.metrics.rateLimitedRequests++
       return true
     }
     
     return false
-  }
-
-  isUserRateLimited(username) {
-    const userKey = `user:${username}`
-    const userData = this.userRateLimit.get(userKey) || { count: 0, firstRequest: Date.now() }
-    
-    if (userData.count >= this.config.maxRequestsPerUser) {
-      this.metrics.rateLimitedRequests++
-      return true
-    }
-    
-    return false
-  }
-
-  updateRateLimits(clientIP, username) {
-    // Update IP rate limit
-    const ipKey = `ip:${clientIP}`
-    const ipData = this.ipRateLimit.get(ipKey) || { count: 0, firstRequest: Date.now() }
-    ipData.count++
-    this.ipRateLimit.set(ipKey, ipData, 3600) // 1 hour TTL
-    
-    // Update user rate limit
-    if (username) {
-      const userKey = `user:${username}`
-      const userData = this.userRateLimit.get(userKey) || { count: 0, firstRequest: Date.now() }
-      userData.count++
-      this.userRateLimit.set(userKey, userData, 1800) // 30 minutes TTL
-    }
   }
 
   isBruteForceAttempt(clientIP, username) {
@@ -268,6 +229,12 @@ class BasicAuthMiddleware extends BaseMiddleware {
     attemptData.reason = reason
     
     this.authAttempts.set(attemptKey, attemptData, this.config.lockoutDuration)
+
+    const ipKey = `ip:${clientIP}`
+    const ipData = this.ipRateLimit.get(ipKey) || { count: 0, firstRequest: Date.now() }
+    ipData.count++
+    this.ipRateLimit.set(ipKey, ipData, 3600) // 1 hour TTL
+
     this.metrics.failedAuth++
     
     this.logger.warn('Failed authentication attempt recorded', {
@@ -395,7 +362,7 @@ class BasicAuthMiddleware extends BaseMiddleware {
         this.metrics.uniqueIPs.add(clientIP)
         
         // Check if route requires basic authentication
-        if (!this.isRouteProtected(url)) {
+        if (!this.isRouteProtected(req.path)) {
           return next()
         }
         
@@ -478,20 +445,6 @@ class BasicAuthMiddleware extends BaseMiddleware {
           })
         }
         
-        // User-specific rate limiting
-        if (this.isUserRateLimited(username)) {
-          this.logger.warn('User rate limit exceeded', {
-            username,
-            clientIP,
-            requestId
-          })
-          
-          return res.status(429).json({
-            error: 'Too many requests',
-            message: 'User rate limit exceeded'
-          })
-        }
-        
         // Validate credentials
         const validation = await this.validateCredentials(username, password)
         
@@ -524,9 +477,6 @@ class BasicAuthMiddleware extends BaseMiddleware {
         // Successful authentication
         this.metrics.successfulAuth++
         this.metrics.uniqueUsers.add(username)
-        
-        // Update rate limits
-        this.updateRateLimits(clientIP, username)
         
         // Clear any existing failed attempts
         const attemptKey = `${clientIP}:${username}`
@@ -615,11 +565,9 @@ class BasicAuthMiddleware extends BaseMiddleware {
       metrics: this.metrics,
       activeLockouts: this.authAttempts.keys().length,
       rateLimitedIPs: this.ipRateLimit.keys().length,
-      rateLimitedUsers: this.userRateLimit.keys().length,
       cacheStats: {
         authAttempts: this.authAttempts.getStats(),
         ipRateLimit: this.ipRateLimit.getStats(),
-        userRateLimit: this.userRateLimit.getStats(),
         credentialsCache: this.credentialsCache.getStats()
       },
       config: this.config,
@@ -653,7 +601,6 @@ class BasicAuthMiddleware extends BaseMiddleware {
       }
       this.authAttempts.flushAll()
       this.ipRateLimit.flushAll()
-      this.userRateLimit.flushAll()
       this.credentialsCache.flushAll()
       
       this.logger.info(`${this.constructor.name} cleanup completed`)

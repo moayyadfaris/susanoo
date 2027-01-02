@@ -259,6 +259,7 @@ Security features:
   ```
 - Output: `public/docs/swagger.json` + `public/docs/swagger-web.json`.
 - Swagger UI is mounted automatically by the server (see log output for `/api-docs` URL).
+- `/api-docs`, `/metrics` and `/swagger-stats/` (not in production) ask for the login in `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`. Change the example values, and give the login to monitoring tools that read `/metrics`.
 
 ---
 
