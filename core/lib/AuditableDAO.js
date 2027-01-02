@@ -1,5 +1,4 @@
 const { Model } = require('objection')
-const { v4: uuidV4 } = require('uuid')
 const { BaseDAO } = require('./BaseDAO')
 const CryptoService = require('./CryptoService')
 const { Logger } = require('./Logger')

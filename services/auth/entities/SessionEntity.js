@@ -10,7 +10,7 @@
 
 const { assert, ErrorWrapper, errorCodes } = require('backend-core')
 const ms = require('ms')
-const { v4: uuidV4 } = require('uuid')
+const { randomUUID } = require('crypto')
 const config = require('../../../config')
 const sessionConfig = require('../../../config/session')
 const UserModel = require('../../../models/UserModel')
@@ -43,7 +43,7 @@ class SessionEntity {
     this._validateOptionalFields(src)
     
     // Core session properties
-    this.refreshToken = uuidV4()
+    this.refreshToken = randomUUID()
     this.userId = src.userId
     this.fingerprint = src.fingerprint
     this.ipAddress = typeof src.ipAddress === 'string' && src.ipAddress.trim().length

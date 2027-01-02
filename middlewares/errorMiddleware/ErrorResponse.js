@@ -1,10 +1,9 @@
-const { v4: uuidV4 } = require('uuid')
 const crypto = require('crypto')
 
 class ErrorResponse {
   constructor(options = {}) {
     // Core error properties
-    this.logId = options.logId || uuidV4()
+    this.logId = options.logId || crypto.randomUUID()
     this.timestamp = options.timestamp || new Date().toISOString()
     this.success = false
     
